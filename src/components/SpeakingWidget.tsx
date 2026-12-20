@@ -16,7 +16,7 @@ import { SpeakButton } from './SpeakButton';
 import { useProgress } from '../context/ProgressContext';
 import type { ScriptDisplayMode } from '../types/curriculum';
 
-type MicPhase = 'idle' | 'starting' | 'listening';
+type MicPhase = 'idle' | 'starting' | 'listening' | 'processing';
 
 const PERM_RETRY_CODES = new Set<RecognitionErrorCode>([
   'not-allowed',
@@ -79,8 +79,8 @@ export function SpeakingWidget({
     if (code === 'audio-capture') {
       return 'No se detectó micrófono disponible o está siendo usado por otra app.';
     }
-    if (code === 'no-speech') {
-      return 'No se detectó voz. Acércate al micrófono y prueba otra vez.';
+    if (code === 'no-speech' || code === 'no-match') {
+      return 'No se reconoció ninguna palabra en chino (zh-CN). Habla claro cerca del micro y espera 1 s; en GrapheneOS sin permiso de Red, verifica que tienes descargado el paquete offline de Chino (mandarín) en Entrada de voz.';
     }
     if (code === 'network') {
       return 'No se pudo conectar con el servicio de voz (hace falta internet y Chrome/Safari).';
@@ -122,7 +122,9 @@ export function SpeakingWidget({
         setErrorMsg(formatErrorMessage(code, raw));
       },
       onEnd: () => {
-        setPhase((prev) => (prev === 'listening' || prev === 'starting' ? 'idle' : prev));
+        setPhase((prev) =>
+          prev === 'listening' || prev === 'starting' || prev === 'processing' ? 'idle' : prev
+        );
       },
     });
 
@@ -131,8 +133,15 @@ export function SpeakingWidget({
   };
 
   const stopRecording = () => {
-    controllerRef.current?.stop();
-    setPhase('idle');
+    if (phase === 'listening') {
+      setPhase('processing');
+      controllerRef.current?.stop();
+      return;
+    }
+    if (phase === 'starting') {
+      controllerRef.current?.abort();
+      setPhase('idle');
+    }
   };
 
   const handleCheckPermission = async () => {
@@ -194,17 +203,25 @@ export function SpeakingWidget({
         {supported ? (
           <button
             type="button"
+            disabled={phase === 'processing'}
             onClick={isActive ? stopRecording : startRecording}
-            className={`inline-flex h-11 items-center gap-2 rounded-full px-5 text-xs sm:text-sm font-bold text-white transition cursor-pointer ${
-              isActive
+            className={`inline-flex h-11 items-center gap-2 rounded-full px-5 text-xs sm:text-sm font-bold text-white transition cursor-pointer disabled:cursor-wait disabled:opacity-80 ${
+              phase === 'listening'
                 ? 'bg-[#9F2E28] animate-pulse-ring'
-                : 'bg-[#C83E37] hover:bg-[#9F2E28] shadow-sm active:scale-95'
+                : phase === 'starting' || phase === 'processing'
+                  ? 'bg-[#9F2E28]'
+                  : 'bg-[#C83E37] hover:bg-[#9F2E28] shadow-sm active:scale-95'
             }`}
           >
             {phase === 'starting' ? (
               <>
                 <Loader2 size={16} className="animate-spin" />
                 <span>Activando micrófono…</span>
+              </>
+            ) : phase === 'processing' ? (
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                <span>Evaluando…</span>
               </>
             ) : phase === 'listening' ? (
               <>
@@ -260,12 +277,14 @@ export function SpeakingWidget({
         )}
       </div>
 
-      {(phase === 'starting' || phase === 'listening') && (
+      {(phase === 'starting' || phase === 'listening' || phase === 'processing') && (
         <div className="mt-3 rounded-xl border border-[#C9D7EB] bg-[#F4F7FC] px-3.5 py-2.5 text-xs font-bold text-[#2A3F63]">
           <p>
             {phase === 'starting'
               ? '🎙️ Activando micrófono… acepta el permiso si tu navegador lo pide.'
-              : '🎙️ Escuchando… habla claro cerca del micrófono'}
+              : phase === 'processing'
+                ? '⏳ Evaluando lo que has dicho…'
+                : '🎙️ Escuchando… habla claro cerca del micrófono'}
           </p>
           {interim && (
             <p className="mt-1 text-sm italic text-[#1E242B] hanzi-font">“{interim}…”</p>

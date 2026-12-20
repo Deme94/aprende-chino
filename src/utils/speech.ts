@@ -36,6 +36,7 @@ export type RecognitionErrorCode =
   | 'service-not-allowed'
   | 'audio-capture'
   | 'no-speech'
+  | 'no-match'
   | 'network'
   | 'language-not-supported'
   | 'insecure-context'
@@ -52,6 +53,7 @@ interface SpeechRecognitionInstance {
   onstart: (() => void) | null;
   onaudiostart?: (() => void) | null;
   onspeechstart?: (() => void) | null;
+  onnomatch?: (() => void) | null;
   onresult: ((e: SpeechRecognitionEventLike) => void) | null;
   onerror: ((e: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
@@ -341,8 +343,17 @@ export function createChineseRecognizer(handlers: {
   let started = false;
   let delivered = false;
   let hadError = false;
+  let noMatch = false;
   let userStopped = false;
-  let lastInterim = '';
+  let lastTranscript = '';
+  let stopTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearStopTimer = () => {
+    if (stopTimer !== null) {
+      clearTimeout(stopTimer);
+      stopTimer = null;
+    }
+  };
 
   const markStarted = () => {
     if (!started) {
@@ -351,39 +362,71 @@ export function createChineseRecognizer(handlers: {
     }
   };
 
+  const finalizeWithoutResult = () => {
+    clearStopTimer();
+    if (activeRecognizer === controller) activeRecognizer = null;
+    if (!delivered && lastTranscript.trim().length > 0) {
+      delivered = true;
+      handlers.onResult([lastTranscript.trim()]);
+    } else if (started && !delivered && !hadError) {
+      hadError = true;
+      handlers.onError?.(noMatch ? 'no-match' : 'no-speech');
+    } else if (!started && !hadError && !delivered && !userStopped) {
+      hadError = true;
+      handlers.onError?.('start-failed');
+    }
+    handlers.onEnd?.();
+  };
+
   rec.onstart = markStarted;
   rec.onaudiostart = markStarted;
   rec.onspeechstart = markStarted;
+  rec.onnomatch = () => {
+    noMatch = true;
+  };
 
   rec.onresult = (event) => {
     markStarted();
-    let interim = '';
-    const finalAlts: string[] = [];
+    const finalParts: string[] = [];
+    const interimParts: string[] = [];
+    let hasNewFinal = false;
 
-    for (let i = event.resultIndex; i < event.results.length; i++) {
+    for (let i = 0; i < event.results.length; i++) {
       const res = event.results[i];
+      const text = res[0]?.transcript?.trim() ?? '';
+      if (!text) continue;
       if (res.isFinal) {
-        for (let j = 0; j < res.length; j++) {
-          const t = res[j]?.transcript?.trim();
-          if (t) finalAlts.push(t);
-        }
+        finalParts.push(text);
+        if (i >= event.resultIndex) hasNewFinal = true;
       } else {
-        interim += res[0]?.transcript ?? '';
+        interimParts.push(text);
       }
     }
 
-    const cleanInterim = interim.trim();
-    if (cleanInterim) {
-      lastInterim = cleanInterim;
-      handlers.onInterim?.(cleanInterim);
+    const combined = [...finalParts, ...interimParts].join('').trim();
+    if (combined) {
+      lastTranscript = combined;
+      handlers.onInterim?.(combined);
     }
-    if (finalAlts.length > 0) {
+
+    if (hasNewFinal && interimParts.length === 0 && finalParts.length > 0) {
+      const primary = finalParts.join('');
+      const alts = new Set<string>([primary]);
+      const lastRes = event.results[event.results.length - 1];
+      if (event.results.length === 1 && lastRes?.isFinal) {
+        for (let j = 0; j < lastRes.length; j++) {
+          const t = lastRes[j]?.transcript?.trim();
+          if (t) alts.add(t);
+        }
+      }
       delivered = true;
-      handlers.onResult(finalAlts);
+      clearStopTimer();
+      handlers.onResult([...alts]);
     }
   };
 
   rec.onerror = (event) => {
+    clearStopTimer();
     const raw = event.error || 'unknown';
     const mapped = mapRecognitionError(raw);
     if (mapped === 'aborted' && userStopped) {
@@ -410,11 +453,13 @@ export function createChineseRecognizer(handlers: {
       }
       activeRecognizer = controller;
 
+      clearStopTimer();
       started = false;
       delivered = false;
       hadError = false;
+      noMatch = false;
       userStopped = false;
-      lastInterim = '';
+      lastTranscript = '';
 
       try {
         rec.start();
@@ -427,13 +472,20 @@ export function createChineseRecognizer(handlers: {
     },
     stop: () => {
       userStopped = true;
+      clearStopTimer();
+      stopTimer = setTimeout(() => {
+        if (!delivered && !hadError) {
+          finalizeWithoutResult();
+        }
+      }, 3500);
       try {
         rec.stop();
       } catch {
-        // ignore
+        finalizeWithoutResult();
       }
     },
     abort: () => {
+      clearStopTimer();
       userStopped = true;
       if (activeRecognizer === controller) activeRecognizer = null;
       try {
@@ -444,17 +496,7 @@ export function createChineseRecognizer(handlers: {
     },
   };
 
-  rec.onend = () => {
-    if (activeRecognizer === controller) activeRecognizer = null;
-    if (!delivered && lastInterim.trim().length > 0) {
-      delivered = true;
-      handlers.onResult([lastInterim.trim()]);
-    } else if (!started && !hadError && !delivered && !userStopped) {
-      hadError = true;
-      handlers.onError?.('start-failed');
-    }
-    handlers.onEnd?.();
-  };
+  rec.onend = finalizeWithoutResult;
 
   return controller;
 }
