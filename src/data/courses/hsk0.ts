@@ -36,8 +36,8 @@ export const HSK0_COURSE: Course = {
             'Entender la regla básica del tercer tono: 3+3 → 2+3.',
           ],
           vocab: [
-            { id: 'v0-1', hanzi: '你好', pinyin: 'nǐ hǎo', toneNumbers: '3-3', pos: 'exp.', es: 'Hola', spanishPhoneticHint: 'ni2 jao3 (suena ní jǎo)', exampleHanzi: '你好，很高兴认识你！', examplePinyin: 'Nǐ hǎo, hěn gāoxìng rènshi nǐ!', exampleEs: '¡Hola, mucho gusto en conocerte!' },
-            { id: 'v0-2', hanzi: '您好', pinyin: 'nín hǎo', toneNumbers: '2-3', pos: 'exp.', es: 'Hola (usted, formal)', spanishPhoneticHint: 'nín jǎo', exampleHanzi: '老师，您好！', examplePinyin: 'Lǎoshī, nín hǎo!', exampleEs: '¡Hola, profesora!' },
+            { id: 'v0-1', hanzi: '你好', pinyin: 'nǐ hǎo', toneNumbers: '3-3', pos: 'exp.', es: 'Hola (tú · informal)', spanishPhoneticHint: 'ni2 jao3 (suena ní jǎo)', exampleHanzi: '你好，很高兴认识你！', examplePinyin: 'Nǐ hǎo, hěn gāoxìng rènshi nǐ!', exampleEs: '¡Hola, mucho gusto en conocerte!' },
+            { id: 'v0-2', hanzi: '您好', pinyin: 'nín hǎo', toneNumbers: '2-3', pos: 'exp.', es: 'Hola (usted · formal, con 您 nín)', spanishPhoneticHint: 'nín jǎo (formal "usted", distinto de 你好 nǐ hǎo)', exampleHanzi: '老师，您好！', examplePinyin: 'Lǎoshī, nín hǎo!', exampleEs: '¡Hola, profesora!' },
             { id: 'v0-3', hanzi: '谢谢', pinyin: 'xièxie', toneNumbers: '4-5', pos: 'v./exp.', es: 'Gracias', spanishPhoneticHint: 'shie4-shie (tono neutro)', exampleHanzi: '谢谢你的帮助！', examplePinyin: 'Xièxie nǐ de bāngzhù!', exampleEs: '¡Gracias por tu ayuda!' },
             { id: 'v0-4', hanzi: '不客气', pinyin: 'bú kèqi', toneNumbers: '2-4-5', pos: 'exp.', es: 'De nada', spanishPhoneticHint: 'bú ke4-chi', exampleHanzi: '不用谢，不客气。', examplePinyin: 'Búyòng xiè, bú kèqi.', exampleEs: 'No hay de qué, de nada.' },
             { id: 'v0-5', hanzi: '对不起', pinyin: 'duìbuqǐ', toneNumbers: '4-5-3', pos: 'exp.', es: 'Perdón / Lo siento', spanishPhoneticHint: 'duei4-bu-chǐ', exampleHanzi: '对不起，我迟到了。', examplePinyin: 'Duìbuqǐ, wǒ chídào le.', exampleEs: 'Perdón, llegué tarde.' },

@@ -7,6 +7,8 @@ export type HskLevel = 'HSK0' | 'HSK1' | 'HSK2' | 'HSK3';
  */
 export type UiMode = 'full' | 'pinyin' | 'hanzi';
 
+export type ScriptDisplayMode = 'both' | 'pinyin' | 'hanzi';
+
 export interface VocabItem {
   id: string;
   hanzi: string;
@@ -359,6 +361,8 @@ export interface SkillExamRecord {
 export interface UserSettings {
   uiMode: UiMode;
   showPinyin: boolean;
+  scriptMode?: ScriptDisplayMode;
+  includeWriting?: boolean;
   speechRate: 0.7 | 1.0;
   preferredVoiceURI: string;
   dailyGoalXp: number;

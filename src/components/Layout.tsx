@@ -15,10 +15,26 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useProgress } from '../context/ProgressContext';
+import type { ScriptDisplayMode } from '../types/curriculum';
 import { DailySessionBar } from './DailySessionBar';
+
+const SCRIPT_MODE_ORDER: ScriptDisplayMode[] = ['both', 'pinyin', 'hanzi'];
+const SCRIPT_MODE_LABEL: Record<ScriptDisplayMode, string> = {
+  both: 'Pinyin + 汉字',
+  pinyin: 'Solo Pinyin',
+  hanzi: 'Solo 汉字',
+};
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const { state, displayStreak, dueCardsCount, patchSettings } = useProgress();
+  const scriptMode: ScriptDisplayMode =
+    state.settings.scriptMode ?? (state.settings.showPinyin ? 'both' : 'hanzi');
+
+  const cycleScriptMode = () => {
+    const idx = SCRIPT_MODE_ORDER.indexOf(scriptMode);
+    const next = SCRIPT_MODE_ORDER[(idx + 1) % SCRIPT_MODE_ORDER.length];
+    patchSettings({ scriptMode: next, showPinyin: next !== 'hanzi' });
+  };
 
   const navItems = [
     { to: '/', label: 'Cursos', mobileLabel: 'Cursos', icon: BookOpen, badge: 0, showMobile: true },
@@ -76,15 +92,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => patchSettings({ showPinyin: !state.settings.showPinyin })}
-              title="Mostrar u ocultar Pinyin globalmente"
-              className={`hidden sm:inline-flex h-8 items-center rounded-full border px-2.5 text-[11px] font-extrabold transition cursor-pointer ${
-                state.settings.showPinyin
-                  ? 'border-[#1F7A63] bg-[#E6F4F0] text-[#1F7A63]'
-                  : 'border-[#E8E1D5] bg-white text-[#5B6470]'
+              onClick={cycleScriptMode}
+              title="Cambiar modo de escritura: Pinyin + Hanzi, Solo Pinyin o Solo Hanzi"
+              className={`inline-flex h-8 items-center rounded-full border px-2.5 text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
+                scriptMode === 'pinyin'
+                  ? 'border-[#C83E37] bg-[#FCECE9] text-[#9F2E28]'
+                  : scriptMode === 'both'
+                    ? 'border-[#1F7A63] bg-[#E6F4F0] text-[#1F7A63]'
+                    : 'border-[#E8E1D5] bg-white text-[#5B6470]'
               }`}
             >
-              {state.settings.showPinyin ? 'Pīnyīn ON' : 'Pīnyīn OFF'}
+              {SCRIPT_MODE_LABEL[scriptMode]}
             </button>
 
             <button

@@ -36,6 +36,12 @@ export interface SpeakingSkillExam {
   tasks: SpeakingSkillTask[];
 }
 
+export interface WritingWordBlock {
+  hanzi: string;
+  pinyin: string;
+  es: string;
+}
+
 export interface WritingSkillExam {
   id: string;
   level: HskLevel;
@@ -45,6 +51,9 @@ export interface WritingSkillExam {
   promptEs: string;
   minChars: number;
   targetHints: string[];
+  targetHintsPinyin: string[];
+  starterTemplateEs: string;
+  wordBlocks: WritingWordBlock[];
   sampleAnswerHanzi: string;
   sampleAnswerPinyin: string;
   checklistEs: string[];
@@ -292,11 +301,25 @@ export const WRITING_EXAMS: WritingSkillExam[] = [
     titleZh: '自我介绍小卡片',
     scenarioEs: 'Te acabas de unir a un grupo de intercambio en WeChat.',
     promptEs: 'Saluda, di tu nombre, nacionalidad y cuánta gente hay en tu familia.',
-    minChars: 16,
+    minChars: 10,
     targetHints: ['你好', '我叫', '西班牙', '家'],
+    targetHintsPinyin: ['nǐ hǎo', 'wǒ jiào', 'Xībānyá', 'jiā'],
+    starterTemplateEs: 'Saludo: nǐ hǎo! · Nombre: wǒ jiào [tu nombre]. · País: wǒ shì Xībānyárén. · Familia: wǒ jiā yǒu [n.º] kǒu rén.',
+    wordBlocks: [
+      { hanzi: '你好！', pinyin: 'nǐ hǎo!', es: '¡Hola!' },
+      { hanzi: '我叫', pinyin: 'wǒ jiào', es: 'Me llamo' },
+      { hanzi: '大卫', pinyin: 'Dàwèi', es: 'David' },
+      { hanzi: '我是', pinyin: 'wǒ shì', es: 'Yo soy' },
+      { hanzi: '西班牙人。', pinyin: 'Xībānyárén.', es: 'español/a.' },
+      { hanzi: '我家', pinyin: 'wǒ jiā', es: 'Mi familia' },
+      { hanzi: '有', pinyin: 'yǒu', es: 'tiene' },
+      { hanzi: '三口人。', pinyin: 'sān kǒu rén.', es: '3 personas.' },
+      { hanzi: '两口人。', pinyin: 'liǎng kǒu rén.', es: '2 personas.' },
+      { hanzi: '很高兴认识你！', pinyin: 'hěn gāoxìng rènshi nǐ!', es: '¡Mucho gusto!' },
+    ],
     sampleAnswerHanzi: '你好！我叫大卫，我是西班牙人。我家有三口人，很高兴认识你！',
     sampleAnswerPinyin: 'Nǐ hǎo! Wǒ jiào Dàwèi, wǒ shì Xībānyárén. Wǒ jiā yǒu sān kǒu rén, hěn gāoxìng rènshi nǐ!',
-    checklistEs: ['Incluiste saludo (你好)', 'Usaste 我叫 para tu nombre', 'Dijiste 西班牙人', 'Mencionaste 家 / 口人'],
+    checklistEs: ['Incluiste saludo (你好 / nǐ hǎo)', 'Usaste 我叫 / wǒ jiào para tu nombre', 'Dijiste 西班牙人 / Xībānyárén', 'Mencionaste 家 / jiā (familia)'],
   },
   {
     id: 'cwrt-0-2',
@@ -305,11 +328,25 @@ export const WRITING_EXAMS: WritingSkillExam[] = [
     titleZh: '约咖啡微信消息',
     scenarioEs: 'Escribes a un amigo chino para quedar mañana.',
     promptEs: 'Pregunta si tiene tiempo mañana, propón hora y qué beber.',
-    minChars: 16,
+    minChars: 10,
     targetHints: ['明天', '时间', '咖啡', '茶'],
+    targetHintsPinyin: ['míngtiān', 'shíjiān', 'kāfēi', 'chá'],
+    starterTemplateEs: 'nǐ hǎo! nǐ míngtiān [hora] yǒu shíjiān ma? wǒmen yìqǐ hē kāfēi huòzhě chá ba!',
+    wordBlocks: [
+      { hanzi: '你好！', pinyin: 'nǐ hǎo!', es: '¡Hola!' },
+      { hanzi: '你明天', pinyin: 'nǐ míngtiān', es: '¿tú mañana' },
+      { hanzi: '下午三点', pinyin: 'xiàwǔ sān diǎn', es: '3 de la tarde' },
+      { hanzi: '上午十点', pinyin: 'shàngwǔ shí diǎn', es: '10 de la mañana' },
+      { hanzi: '有时间吗？', pinyin: 'yǒu shíjiān ma?', es: 'tienes tiempo?' },
+      { hanzi: '我们', pinyin: 'wǒmen', es: 'nosotros' },
+      { hanzi: '一起', pinyin: 'yìqǐ', es: 'juntos' },
+      { hanzi: '喝咖啡', pinyin: 'hē kāfēi', es: 'tomar café' },
+      { hanzi: '或者', pinyin: 'huòzhě', es: 'o' },
+      { hanzi: '喝茶吧！', pinyin: 'hē chá ba!', es: 'tomar té!' },
+    ],
     sampleAnswerHanzi: '你好！你明天下午三点有时间吗？我们一起喝咖啡或者茶吧！',
     sampleAnswerPinyin: 'Nǐ hǎo! Nǐ míngtiān xiàwǔ sān diǎn yǒu shíjiān ma? Wǒmen yìqǐ hē kāfēi huòzhě chá ba!',
-    checklistEs: ['Indicaste día y hora (明天…点)', 'Usaste 有时间吗', 'Propusiste bebida (咖啡/茶)'],
+    checklistEs: ['Indicaste día y hora (明天 / míngtiān)', 'Usaste 有时间吗 / yǒu shíjiān ma', 'Propusiste bebida (咖啡 / 茶)'],
   },
   // HSK1 (2)
   {
@@ -319,11 +356,26 @@ export const WRITING_EXAMS: WritingSkillExam[] = [
     titleZh: '我的一天',
     scenarioEs: 'Describe tu día desde la mañana hasta dormir.',
     promptEs: 'Usa el orden S + Tiempo + Lugar + Verbo y al menos 2 horas exactas.',
-    minChars: 28,
+    minChars: 20,
     targetHints: ['起床', '在家', '工作', '学习'],
+    targetHintsPinyin: ['qǐchuáng', 'zài jiā', 'gōngzuò', 'xuéxí'],
+    starterTemplateEs: 'wǒ měitiān [hora] qǐchuáng. shàngwǔ wǒ zài gōngsī gōngzuò, wǎnshang zài jiā xuéxí Zhōngwén.',
+    wordBlocks: [
+      { hanzi: '我每天', pinyin: 'wǒ měitiān', es: 'yo cada día' },
+      { hanzi: '七点半', pinyin: 'qī diǎn bàn', es: '7:30' },
+      { hanzi: '起床。', pinyin: 'qǐchuáng.', es: 'me levanto.' },
+      { hanzi: '上午', pinyin: 'shàngwǔ', es: 'por la mañana' },
+      { hanzi: '我在公司', pinyin: 'wǒ zài gōngsī', es: 'en la oficina' },
+      { hanzi: '工作，', pinyin: 'gōngzuò,', es: 'trabajo,' },
+      { hanzi: '晚上', pinyin: 'wǎnshang', es: 'por la noche' },
+      { hanzi: '在家', pinyin: 'zài jiā', es: 'en casa' },
+      { hanzi: '做饭和', pinyin: 'zuòfàn hé', es: 'cocino y' },
+      { hanzi: '学习中文，', pinyin: 'xuéxí Zhōngwén,', es: 'estudio chino,' },
+      { hanzi: '十一点睡觉。', pinyin: 'shíyī diǎn shuìjiào.', es: 'duermo a las 11.' },
+    ],
     sampleAnswerHanzi: '我每天七点半起床。上午我在公司工作，晚上在家做饭和学习中文，十一点睡觉。',
     sampleAnswerPinyin: 'Wǒ měitiān qī diǎn bàn qǐchuáng. Shàngwǔ wǒ zài gōngsī gōngzuò, wǎnshang zài jiā zuòfàn hé xuéxí Zhōngwén, shíyī diǎn shuìjiào.',
-    checklistEs: ['Tiempo antes del verbo', 'Lugar (在家/在公司) antes del verbo', 'Al menos 2 horas indicadas'],
+    checklistEs: ['Tiempo antes del verbo', 'Lugar (在家 / 在公司) antes del verbo', 'Al menos 2 horas indicadas'],
   },
   {
     id: 'cwrt-1-2',
@@ -332,11 +384,25 @@ export const WRITING_EXAMS: WritingSkillExam[] = [
     titleZh: '餐厅点菜短文',
     scenarioEs: 'Cuenta qué pides en un restaurante chino y cómo pagas.',
     promptEs: 'Menciona platos, picante (不要辣) y WeChat o Alipay.',
-    minChars: 28,
+    minChars: 20,
     targetHints: ['面条', '饺子', '辣', '微信'],
+    targetHintsPinyin: ['miàntiáo', 'jiǎozi', 'là', 'Wēixìn'],
+    starterTemplateEs: 'jīntiān wǒ qù fànguǎn chīfàn. wǒ diǎn le miàntiáo hé jiǎozi, bú yào là. wǒ yòng Wēixìn fùkuǎn.',
+    wordBlocks: [
+      { hanzi: '今天', pinyin: 'jīntiān', es: 'hoy' },
+      { hanzi: '我和朋友', pinyin: 'wǒ hé péngyou', es: 'con mi amigo' },
+      { hanzi: '去饭馆吃饭。', pinyin: 'qù fànguǎn chīfàn.', es: 'fui al restaurante.' },
+      { hanzi: '我点了', pinyin: 'wǒ diǎn le', es: 'pedí' },
+      { hanzi: '一碗面条', pinyin: 'yì wǎn miàntiáo', es: 'un bol de fideos' },
+      { hanzi: '和一盘饺子，', pinyin: 'hé yì pán jiǎozi,', es: 'y un plato de jiaozi,' },
+      { hanzi: '不要辣。', pinyin: 'bú yào là.', es: 'sin picante.' },
+      { hanzi: '最后', pinyin: 'zuìhòu', es: 'al final' },
+      { hanzi: '我用微信付款，', pinyin: 'wǒ yòng Wēixìn fùkuǎn,', es: 'pago con WeChat,' },
+      { hanzi: '非常方便！', pinyin: 'fēicháng fāngbiàn!', es: '¡muy cómodo!' },
+    ],
     sampleAnswerHanzi: '今天我和朋友去饭馆吃饭。我点了一碗面条和一盘饺子，不要辣。最后我用微信付款，非常方便！',
     sampleAnswerPinyin: 'Jīntiān wǒ hé péngyou qù fànguǎn chīfàn. Wǒ diǎn le yì wǎn miàntiáo hé yì pán jiǎozi, bú yào là. Zuìhòu wǒ yòng Wēixìn fùkuǎn, fēicháng fāngbiàn!',
-    checklistEs: ['Usaste clasificadores (碗/盘/杯)', 'Mencionaste picante (辣)', 'Usaste 用 para el método de pago'],
+    checklistEs: ['Usaste clasificadores (碗/盘/杯)', 'Mencionaste picante (辣 / là)', 'Usaste 用 / yòng para pagar'],
   },
   // HSK2 (2)
   {
@@ -346,8 +412,22 @@ export const WRITING_EXAMS: WritingSkillExam[] = [
     titleZh: '难忘的旅行',
     scenarioEs: 'Escribe un mensaje contando una escapada reciente.',
     promptEs: 'Usa 了, 过 y una comparación con 比 sin poner 很.',
-    minChars: 38,
+    minChars: 24,
     targetHints: ['去了', '吃过', '比', '小时'],
+    targetHintsPinyin: ['qù le', 'chī guo', 'bǐ', 'xiǎoshí'],
+    starterTemplateEs: 'shàng gè yuè wǒ zuò gāotiě qù le Běijīng, yígòng sì gè xiǎoshí, bǐ fēijī fāngbiàn duō le. wǒ chī guo kǎoyā.',
+    wordBlocks: [
+      { hanzi: '上个月', pinyin: 'shàng gè yuè', es: 'el mes pasado' },
+      { hanzi: '我坐高铁', pinyin: 'wǒ zuò gāotiě', es: 'fui en tren bala' },
+      { hanzi: '去了北京，', pinyin: 'qù le Běijīng,', es: 'a Pekín,' },
+      { hanzi: '一共四个小时，', pinyin: 'yígòng sì gè xiǎoshí,', es: 'en total 4 horas,' },
+      { hanzi: '比飞机', pinyin: 'bǐ fēijī', es: 'que el avión' },
+      { hanzi: '方便多了。', pinyin: 'fāngbiàn duō le.', es: 'mucho más cómodo.' },
+      { hanzi: '我去过长城，', pinyin: 'wǒ qù guo Chángchéng,', es: 'estuve en la Gran Muralla,' },
+      { hanzi: '还吃过', pinyin: 'hái chī guo', es: 'también probé' },
+      { hanzi: '北京烤鸭，', pinyin: 'Běijīng kǎoyā,', es: 'pato laqueado,' },
+      { hanzi: '非常好吃！', pinyin: 'fēicháng hǎochī!', es: '¡delicioso!' },
+    ],
     sampleAnswerHanzi: '上个月我坐高铁去了北京，一共四个小时，比飞机方便多了。我去过长城，还吃过北京烤鸭，非常好吃！',
     sampleAnswerPinyin: 'Shàng gè yuè wǒ zuò gāotiě qù le Běijīng, yígòng sì gè xiǎoshí, bǐ fēijī fāngbiàn duō le. Wǒ qù guo Chángchéng, hái chī guo Běijīng kǎoyā, fēicháng hǎochī!',
     checklistEs: ['Usaste 了 y 过 correctamente', 'Comparación con 比 sin 很', 'Incluiste duración con 小时'],
@@ -359,8 +439,21 @@ export const WRITING_EXAMS: WritingSkillExam[] = [
     titleZh: '关心生病的朋友',
     scenarioEs: 'Tu amigo está resfriado y le escribes para cuidarlo.',
     promptEs: 'Pregunta síntomas y dale consejos con 应该, 别 y 多喝热水.',
-    minChars: 36,
+    minChars: 24,
     targetHints: ['感冒', '应该', '热水', '别'],
+    targetHintsPinyin: ['gǎnmào', 'yīnggāi', 'rèshuǐ', 'bié'],
+    starterTemplateEs: 'tīngshuō nǐ gǎnmào le! nǐ yīnggāi duō xiūxi, duō hē rèshuǐ, bié tài lèi le.',
+    wordBlocks: [
+      { hanzi: '听说你', pinyin: 'tīngshuō nǐ', es: 'oí que tú' },
+      { hanzi: '感冒了，', pinyin: 'gǎnmào le,', es: 'estás resfriado,' },
+      { hanzi: '现在好一点了吗？', pinyin: 'xiànzài hǎo yìdiǎn le ma?', es: '¿estás mejor?' },
+      { hanzi: '你应该', pinyin: 'nǐ yīnggāi', es: 'deberías' },
+      { hanzi: '多休息、', pinyin: 'duō xiūxi,', es: 'descansar más,' },
+      { hanzi: '多喝热水，', pinyin: 'duō hē rèshuǐ,', es: 'beber agua caliente,' },
+      { hanzi: '记得吃药，', pinyin: 'jìde chī yào,', es: 'recuerda la medicina,' },
+      { hanzi: '别太累了！', pinyin: 'bié tài lèi le!', es: '¡no te canses mucho!' },
+      { hanzi: '祝你早日康复。', pinyin: 'zhù nǐ zǎorì kāngfù.', es: '¡mejórate pronto!' },
+    ],
     sampleAnswerHanzi: '听说你感冒了，现在好一点儿了吗？你应该多休息、多喝热水，记得吃药，别太累了！祝你早日康复。',
     sampleAnswerPinyin: 'Tīngshuō nǐ gǎnmào le, xiànzài hǎo yìdiǎnr le ma? Nǐ yīnggāi duō xiūxi, duō hē rèshuǐ, jìde chī yào, bié tài lèi le! Zhù nǐ zǎorì kāngfù.',
     checklistEs: ['Usaste 应该 para aconsejar', 'Usaste 别 para cuidar', 'Incluiste 多喝热水 o 吃药'],
@@ -373,8 +466,22 @@ export const WRITING_EXAMS: WritingSkillExam[] = [
     titleZh: '网购客服留言',
     scenarioEs: 'Compraste una chaqueta y te llegó pequeña.',
     promptEs: 'Valora la calidad (质量), explica el problema y pide cambio o devolución.',
-    minChars: 42,
+    minChars: 28,
     targetHints: ['快递', '质量', '客服', '退货'],
+    targetHintsPinyin: ['kuàidì', 'zhìliàng', 'kèfú', 'tuìhuò'],
+    starterTemplateEs: 'nín hǎo, wǒ de kuàidì dào le. zhìliàng hěn hǎo, dànshì yǒudiǎn xiǎo. kěyǐ liánxì kèfú huàn huò ma? wǒ bù xiǎng tuìhuò.',
+    wordBlocks: [
+      { hanzi: '您好，', pinyin: 'nín hǎo,', es: 'hola (usted),' },
+      { hanzi: '我的快递', pinyin: 'wǒ de kuàidì', es: 'mi paquete' },
+      { hanzi: '今天到了。', pinyin: 'jīntiān dào le.', es: 'llegó hoy.' },
+      { hanzi: '这件衣服', pinyin: 'zhè jiàn yīfu', es: 'esta prenda' },
+      { hanzi: '质量非常好，', pinyin: 'zhìliàng fēicháng hǎo,', es: 'tiene gran calidad,' },
+      { hanzi: '但是尺码有点小。', pinyin: 'dànshì chǐmǎ yǒudiǎn xiǎo.', es: 'pero queda pequeña.' },
+      { hanzi: '我联系了客服，', pinyin: 'wǒ liánxì le kèfú,', es: 'contacté a soporte,' },
+      { hanzi: '不想退货，', pinyin: 'bù xiǎng tuìhuò,', es: 'no quiero devolverla,' },
+      { hanzi: '可以换大一号的吗？', pinyin: 'kěyǐ huàn dà yí hào de ma?', es: '¿cambio una talla mayor?' },
+      { hanzi: '谢谢！', pinyin: 'xièxie!', es: '¡gracias!' },
+    ],
     sampleAnswerHanzi: '您好，我的快递今天已经到了。这件衣服质量非常好，但是尺码有点小。因为我很喜欢这个颜色，所以我不想退货，请问可以换大一号的吗？谢谢！',
     sampleAnswerPinyin: 'Nín hǎo, wǒ de kuàidì jīntiān yǐjīng dào le. Zhè jiàn yīfu zhìliàng fēicháng hǎo, dànshì chǐcùn yǒudiǎn xiǎo. Yīnwèi wǒ hěn xǐhuan zhège yánsè, suǒyǐ wǒ bù xiǎng tuìhuò, qǐngwèn kěyǐ huàn dà yí hào de ma? Xièxie!',
     checklistEs: ['Mencionaste 快递 y 质量', 'Usaste 因为……所以……', 'Pediste cambio o devolución con educación'],
@@ -386,11 +493,25 @@ export const WRITING_EXAMS: WritingSkillExam[] = [
     titleZh: '我的中文学习故事',
     scenarioEs: 'Publicación breve para un blog de estudiantes.',
     promptEs: 'Usa 虽然……但是……, 因为……所以…… y el complemento de grado 得.',
-    minChars: 48,
+    minChars: 28,
     targetHints: ['虽然', '但是', '因为', '所以'],
+    targetHintsPinyin: ['suīrán', 'dànshì', 'yīnwèi', 'suǒyǐ'],
+    starterTemplateEs: 'suīrán hànzì hěn nán, dànshì hěn yǒuqù. yīnwèi wǒ měitiān xuéxí, suǒyǐ wǒ shuō de yuèláiyuè hǎo!',
+    wordBlocks: [
+      { hanzi: '虽然', pinyin: 'suīrán', es: 'aunque' },
+      { hanzi: '声调和汉字', pinyin: 'shēngdiào hé hànzì', es: 'tonos y caracteres' },
+      { hanzi: '开始很难，', pinyin: 'kāishǐ hěn nán,', es: 'son difíciles al inicio,' },
+      { hanzi: '但是', pinyin: 'dànshì', es: 'pero' },
+      { hanzi: '中国文化非常有趣。', pinyin: 'Zhōngguó wénhuà fēicháng yǒuqù.', es: 'la cultura china mola.' },
+      { hanzi: '因为', pinyin: 'yīnwèi', es: 'porque' },
+      { hanzi: '我每天坚持学习，', pinyin: 'wǒ měitiān jiānchí xuéxí,', es: 'estudio a diario,' },
+      { hanzi: '所以', pinyin: 'suǒyǐ', es: 'por eso' },
+      { hanzi: '我已经习惯了，', pinyin: 'wǒ yǐjīng xíguàn le,', es: 'ya me acostumbré,' },
+      { hanzi: '说得越来越流利了！', pinyin: 'shuō de yuèláiyuè liúlì le!', es: '¡hablo más fluido!' },
+    ],
     sampleAnswerHanzi: '虽然声调和汉字开始很难，但是我觉得中国文化非常有趣。因为我每天坚持学习，所以我已经习惯了。现在我的朋友说我说中文说得越来越流利了！',
     sampleAnswerPinyin: 'Suīrán shēngdiào hé hànzì kāishǐ hěn nán, dànshì wǒ juéde Zhōngguó wénhuà fēicháng yǒuqù. Yīnwèi wǒ měitiān jiānchí xuéxí, suǒyǐ wǒ yǐjīng xíguàn le. Xiànzài wǒ de péngyou shuō wǒ shuō Zhōngwén shuō de yuèláiyuè liúlì le!',
-    checklistEs: ['Conectores en pareja (虽然…但是… y 因为…所以…)', 'Complemento con 得', 'Al menos 48 caracteres'],
+    checklistEs: ['Conectores en pareja (虽然…但是… y 因为…所以…)', 'Complemento con 得', 'Frase completa (Pinyin o Hanzi)'],
   },
 ];
 

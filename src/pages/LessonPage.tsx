@@ -5,6 +5,8 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   Globe2,
@@ -26,8 +28,22 @@ import { SpeakingWidget } from '../components/SpeakingWidget';
 import { speakChinese, stopSpeaking } from '../utils/speech';
 import { buildLessonRound } from '../utils/exerciseGenerator';
 import { buildDailyPlan } from '../utils/dailyPlan';
+import { loadDraftStore } from '../utils/sessionDraft';
 
-type LessonTab = 'exercises' | 'vocab' | 'grammar' | 'dialogue' | 'speaking';
+type LessonTab = 'vocab' | 'grammar' | 'dialogue' | 'exercises' | 'speaking';
+
+function parseLessonTab(value: string | null): LessonTab | null {
+  if (
+    value === 'vocab' ||
+    value === 'grammar' ||
+    value === 'dialogue' ||
+    value === 'exercises' ||
+    value === 'speaking'
+  ) {
+    return value;
+  }
+  return null;
+}
 
 export function LessonPage() {
   const { lessonId } = useParams<{ lessonId: string }>();
@@ -37,12 +53,15 @@ export function LessonPage() {
 
   const roundParam = Number(searchParams.get('round'));
   const initialRound: 1 | 2 | 3 = roundParam === 2 ? 2 : roundParam === 3 ? 3 : 1;
+  const tabParam = parseLessonTab(searchParams.get('tab'));
   const isDailyMode = searchParams.get('daily') === '1';
 
-  const [tab, setTab] = useState<LessonTab>('exercises');
+  const [tab, setTab] = useState<LessonTab>(() => tabParam ?? 'vocab');
   const [activeRound, setActiveRound] = useState<1 | 2 | 3>(initialRound);
   const [roundSeed, setRoundSeed] = useState(0);
   const [showEsSub, setShowEsSub] = useState(true);
+  const [showCheatSheet, setShowCheatSheet] = useState(false);
+  const [dialogueMarked, setDialogueMarked] = useState(false);
   const [playingIdx, setPlayingIdx] = useState<number | null>(null);
 
   const lesson = lessonId ? getLessonById(lessonId) : undefined;
@@ -51,14 +70,29 @@ export function LessonPage() {
   const dailyPlan = useMemo(() => (isDailyMode ? buildDailyPlan(state) : null), [isDailyMode, state]);
 
   useEffect(() => {
-    setTab('exercises');
+    const hasDraft = lesson
+      ? Object.values(loadDraftStore().exercises).some((d) =>
+          d.key.startsWith(`${lesson.id}-r${initialRound}::`)
+        )
+      : false;
+    const isCompleted = lesson ? Boolean(state.completedLessons[lesson.id]) : false;
+
+    if (tabParam) {
+      setTab(tabParam);
+    } else if (initialRound > 1 || hasDraft || isCompleted) {
+      setTab('exercises');
+    } else {
+      setTab('vocab');
+    }
     setActiveRound(initialRound);
     setRoundSeed(0);
+    setShowCheatSheet(false);
+    setDialogueMarked(false);
     setPlayingIdx(null);
     stopSpeaking();
     if (lesson) seedLessonVocab(lesson.vocab, lesson.id, lesson.level);
     return () => stopSpeaking();
-  }, [lessonId, initialRound]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lessonId, initialRound, tabParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const roundExercises = useMemo(() => {
     if (!lesson) return [];
@@ -107,11 +141,11 @@ export function LessonPage() {
   };
 
   const tabs: { id: LessonTab; label: string; icon: typeof BookOpen }[] = [
-    { id: 'exercises', label: 'Entrenar', icon: Zap },
-    { id: 'vocab', label: 'Vocabulario', icon: BookOpen },
-    { id: 'grammar', label: 'Gramática', icon: GraduationCap },
-    { id: 'dialogue', label: 'Diálogo', icon: MessageSquare },
-    { id: 'speaking', label: 'Hablar', icon: Mic },
+    { id: 'vocab', label: '1. Vocabulario', icon: BookOpen },
+    { id: 'grammar', label: '2. Gramática', icon: GraduationCap },
+    { id: 'dialogue', label: '3. Diálogo', icon: MessageSquare },
+    { id: 'exercises', label: '4. Entrenar', icon: Zap },
+    { id: 'speaking', label: '5. Hablar', icon: Mic },
   ];
 
   const roundMeta: { id: 1 | 2 | 3; title: string; sub: string }[] = [
@@ -203,10 +237,41 @@ export function LessonPage() {
             })}
           </div>
 
+          <div className="rounded-2xl border border-[#E8E1D5] bg-white overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowCheatSheet((s) => !s)}
+              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs sm:text-sm font-extrabold text-[#1E242B] hover:bg-[#FAF8F4] cursor-pointer"
+            >
+              <span>📖 Ver chuleta de esta lección ({lesson.vocab.length} palabras)</span>
+              {showCheatSheet ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+            {showCheatSheet && (
+              <div className="grid gap-2 border-t border-[#F3EEE5] bg-[#FAF8F4] p-3 sm:grid-cols-2">
+                {lesson.vocab.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E8E1D5] bg-white px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#C83E37]">
+                        {v.pinyin}{' '}
+                        <span className="hanzi-font text-[#1E242B] font-bold">{v.hanzi}</span>
+                      </p>
+                      <p className="text-xs font-semibold text-[#1F7A63] truncate">{v.es}</p>
+                    </div>
+                    <SpeakButton text={v.hanzi} size="sm" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <ExerciseRunner
             lessonId={`${lesson.id}-r${activeRound}`}
             level={lesson.level}
             exercises={roundExercises}
+            lessonVocab={lesson.vocab}
             roundLabel={`Ronda ${activeRound}/3`}
             requireMasteryScore={80}
             draftRoute={`/lesson/${lesson.id}?round=${activeRound}${isDailyMode ? '&daily=1' : ''}`}
@@ -234,7 +299,42 @@ export function LessonPage() {
       )}
 
       {tab === 'vocab' && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C6E4D4] bg-[#E6F4F0] p-4">
+            <div className="space-y-1 max-w-2xl">
+              <p className="text-sm font-extrabold text-[#175B4A]">
+                Paso 1 · Mira y escucha estas {lesson.vocab.length} palabras antes de entrenar
+              </p>
+              <p className="text-xs text-[#1F7A63]">
+                No hace falta memorizar caracteres: en los ejercicios podrás elegir en Pinyin y abrir la chuleta cuando quieras.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('grammar');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex h-10 items-center rounded-full border border-[#1F7A63]/30 bg-white px-4 text-xs font-bold text-[#1F7A63] hover:bg-[#F5FBF8] cursor-pointer"
+              >
+                Ver gramática
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('exercises');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#C83E37] px-5 text-xs font-extrabold text-white shadow-xs hover:bg-[#9F2E28] cursor-pointer"
+              >
+                <span>Empezar Ronda {activeRound}</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
           {lesson.vocab.map((v) => {
             const starred = state.starredVocabIds.includes(v.id);
             return (
@@ -267,6 +367,21 @@ export function LessonPage() {
               </div>
             );
           })}
+          </div>
+
+          <div className="flex justify-center pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('exercises');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#C83E37] px-8 text-sm font-extrabold text-white shadow-sm hover:bg-[#9F2E28] cursor-pointer"
+            >
+              <span>¡Ya las vi! Empezar Ronda {activeRound}</span>
+              <ArrowRight size={16} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -344,6 +459,33 @@ export function LessonPage() {
               <Globe2 size={14} /> Nota cultural china
             </div>
             <p className="mt-1 text-sm text-[#175B4A]">{lesson.dialogue.culturalNoteEs}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F3EEE5] pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                logSkillActivity('reading', 1);
+                setDialogueMarked(true);
+              }}
+              className={`inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-extrabold transition cursor-pointer ${
+                dialogueMarked
+                  ? 'bg-[#E6F4F0] text-[#1F7A63] border border-[#C6E4D4]'
+                  : 'bg-[#1F7A63] text-white hover:bg-[#175B4A]'
+              }`}
+            >
+              <CheckCircle2 size={14} />
+              <span>{dialogueMarked ? 'Diálogo leído hoy ✓' : 'Marcar diálogo leído'}</span>
+            </button>
+            {isDailyMode && dailyPlan?.nextTask && dialogueMarked && (
+              <Link
+                to={dailyPlan.nextTask.to}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#C83E37] px-5 text-xs font-extrabold text-white"
+              >
+                <span>Siguiente reto: {dailyPlan.nextTask.shortLabelEs}</span>
+                <ArrowRight size={14} />
+              </Link>
+            )}
           </div>
         </div>
       )}

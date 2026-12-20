@@ -169,12 +169,40 @@ export function buildAdaptiveCoursePractice(
   count = 15
 ): Exercise[] {
   const levelLessons = ALL_LESSONS.filter((l) => l.level === level);
-  const pool = getDistractorPool(level);
+  const distractorPool = getDistractorPool(level);
   const seed = String(Date.now());
 
-  const result: Exercise[] = [];
+  const srsLessonIds = new Set(Object.values(state.srsCards).map((c) => c.lessonId));
+  const matchedStudied = levelLessons.filter(
+    (l) => Boolean(state.completedLessons[l.id]) || srsLessonIds.has(l.id)
+  );
+  const studiedLessons = matchedStudied.length > 0 ? matchedStudied : levelLessons.slice(0, 1);
 
-  // 1. Prioritize due SRS cards from this level
+  const studiedVocabPool: PoolWord[] = studiedLessons.flatMap((l) =>
+    l.vocab.map((v) => ({
+      id: v.id,
+      hanzi: v.hanzi,
+      pinyin: v.pinyin,
+      es: v.es,
+      exampleHanzi: v.exampleHanzi,
+      examplePinyin: v.examplePinyin,
+      exampleEs: v.exampleEs,
+      level: l.level,
+    }))
+  );
+
+  const result: Exercise[] = [];
+  const usedIds = new Set<string>();
+  const pushUnique = (ex: Exercise) => {
+    let finalEx = ex;
+    if (usedIds.has(finalEx.id)) {
+      finalEx = { ...ex, id: `${ex.id}-u${result.length}` };
+    }
+    usedIds.add(finalEx.id);
+    result.push(finalEx);
+  };
+
+  // 1. Prioritize due SRS cards from this level (only studied cards exist in srsCards)
   const dueCards = Object.values(state.srsCards).filter((c) => c.level === level && isCardDue(c));
   for (const card of dueCards.slice(0, 4)) {
     const w: PoolWord = {
@@ -187,29 +215,32 @@ export function buildAdaptiveCoursePractice(
       exampleEs: card.exampleEs,
       level: card.level,
     };
-    result.push(buildListeningSixChoice(w, pool, `${seed}-due-${card.id}`));
+    pushUnique(buildListeningSixChoice(w, distractorPool, `${seed}-due-${card.id}-${result.length}`));
   }
 
-  // 2. Mix real exercises from level lessons
+  // 2. Mix real exercises strictly from studied lessons (fallback: Lesson 1 only)
   const lessonExs = deterministicShuffle(
-    levelLessons.flatMap((l) => l.exercises),
+    studiedLessons.flatMap((l) => l.exercises),
     `${seed}-ex`
   );
   for (const ex of lessonExs) {
     if (result.length >= count - 3) break;
-    result.push(ex);
+    pushUnique(ex);
   }
 
-  // 3. Fill remaining with 6-choice recall from level vocab pool
-  const extraWords = deterministicShuffle(pool, `${seed}-wp`);
+  // 3. Fill remaining with 6-choice recall strictly from studied vocab
+  const extraWords = deterministicShuffle(
+    studiedVocabPool.length > 0 ? studiedVocabPool : distractorPool.slice(0, 8),
+    `${seed}-wp`
+  );
   let idx = 0;
-  while (result.length < count && idx < extraWords.length) {
-    const w = extraWords[idx];
+  while (result.length < count && extraWords.length > 0) {
+    const w = extraWords[idx % extraWords.length];
     idx += 1;
-    result.push(
+    pushUnique(
       idx % 2 === 0
-        ? buildSixChoiceMc(w, pool, `${seed}-w-${idx}`)
-        : buildListeningSixChoice(w, pool, `${seed}-l-${idx}`)
+        ? buildSixChoiceMc(w, distractorPool, `${seed}-w-${idx}`)
+        : buildListeningSixChoice(w, distractorPool, `${seed}-l-${idx}`)
     );
   }
 

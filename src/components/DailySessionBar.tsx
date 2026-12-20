@@ -8,8 +8,17 @@ import { buildDailyPlan } from '../utils/dailyPlan';
 import { playFanfare } from '../utils/sfx';
 import { clearDailyResume, saveDailyResume } from '../utils/sessionDraft';
 
-function detectCurrentTaskId(pathname: string, skillParam: string | null): DailySkillKey | null {
-  if (pathname.startsWith('/lesson/')) return 'lesson';
+function detectCurrentTaskId(
+  pathname: string,
+  skillParam: string | null,
+  tabParam: string | null
+): DailySkillKey | null {
+  if (pathname.startsWith('/phonetics')) return 'listening';
+  if (pathname.startsWith('/lesson/')) {
+    if (tabParam === 'dialogue') return 'reading';
+    if (tabParam === 'speaking') return 'speaking';
+    return 'lesson';
+  }
   if (pathname.startsWith('/exams')) {
     if (
       skillParam === 'listening' ||
@@ -34,7 +43,11 @@ export function DailySessionBar() {
 
   const isDailyMode = searchParams.get('daily') === '1' && location.pathname !== '/';
   const dailyPlan = useMemo(() => buildDailyPlan(state), [state]);
-  const currentTaskId = detectCurrentTaskId(location.pathname, searchParams.get('skill'));
+  const currentTaskId = detectCurrentTaskId(
+    location.pathname,
+    searchParams.get('skill'),
+    searchParams.get('tab')
+  );
   const currentTask = currentTaskId ? dailyPlan.tasks.find((t) => t.id === currentTaskId) : undefined;
 
   useEffect(() => {

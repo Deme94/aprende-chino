@@ -189,6 +189,43 @@ export function HomePage() {
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => patchSettings({ includeWriting: !state.settings.includeWriting })}
+              className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-bold transition cursor-pointer ${
+                state.settings.includeWriting
+                  ? 'border-[#D4942A] bg-[#FDF5E6] text-[#7D5310]'
+                  : 'border-[#E8E1D5] bg-white text-[#5B6470] hover:border-[#D4942A]'
+              }`}
+            >
+              {state.settings.includeWriting ? 'Writing: Activado (ON)' : 'Writing: Opcional (OFF)'}
+            </button>
+            <div className="inline-flex rounded-full border border-[#E8E1D5] bg-[#FAF8F4] p-0.5 text-[11px] font-bold">
+              {(
+                [
+                  ['both', 'Pinyin + 汉字'],
+                  ['pinyin', 'Solo Pinyin'],
+                  ['hanzi', 'Solo 汉字'],
+                ] as const
+              ).map(([mode, label]) => {
+                const activeMode =
+                  state.settings.scriptMode ?? (state.settings.showPinyin ? 'both' : 'hanzi');
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => patchSettings({ scriptMode: mode, showPinyin: mode !== 'hanzi' })}
+                    className={`rounded-full px-2.5 py-1 transition cursor-pointer ${
+                      activeMode === mode
+                        ? 'bg-[#C83E37] text-white'
+                        : 'text-[#5B6470] hover:text-[#1E242B]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
             {dailyPlan.nextTask && (
               <Link
                 to={dailyPlan.nextTask.to}

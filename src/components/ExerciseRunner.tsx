@@ -10,7 +10,9 @@ import {
   Flame,
   Star,
 } from 'lucide-react';
-import type { Exercise, HskLevel } from '../types/curriculum';
+import type { Exercise, HskLevel, ScriptDisplayMode, VocabItem } from '../types/curriculum';
+import { ALL_LESSONS } from '../data/curriculum';
+import { hasHanzi, resolveHanziPinyin } from '../utils/pinyinLookup';
 import { checkChineseAnswer, deterministicShuffle } from '../utils/textMatch';
 import { SpeakButton } from './SpeakButton';
 import { PinyinToneBar } from './PinyinToneBar';
@@ -28,6 +30,7 @@ interface ExerciseRunnerProps {
   lessonId: string;
   level: HskLevel;
   exercises: Exercise[];
+  lessonVocab?: VocabItem[];
   roundLabel?: string;
   requireMasteryScore?: number;
   draftRoute?: string;
@@ -49,10 +52,13 @@ interface FeedbackState {
 
 const MAX_RETRIES_PER_ITEM = 2;
 
+const TONE_VOWEL_IN_PARENS_RE = /\(([^)]*[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ][^)]*)\)/;
+
 export function ExerciseRunner({
   lessonId,
   level,
   exercises,
+  lessonVocab,
   roundLabel,
   requireMasteryScore = 80,
   draftRoute,
@@ -63,8 +69,10 @@ export function ExerciseRunner({
   nextRoundLabel,
   onNextLesson,
 }: ExerciseRunnerProps) {
-  const { addMistake, state } = useProgress();
+  const { addMistake, state, patchSettings } = useProgress();
   const sfxEnabled = state.settings.soundEffects !== false;
+  const scriptMode: ScriptDisplayMode =
+    state.settings.scriptMode ?? (state.settings.showPinyin ? 'both' : 'hanzi');
 
   const [queue, setQueue] = useState<Exercise[]>(exercises);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -74,7 +82,8 @@ export function ExerciseRunner({
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
-  const [showHint, setShowHint] = useState(false);
+  const [hintStep, setHintStep] = useState<0 | 1 | 2>(0);
+  const [hideDictationChips, setHideDictationChips] = useState(false);
   const [finished, setFinished] = useState(false);
   const [restoredNotice, setRestoredNotice] = useState(false);
   const hydratedKeyRef = useRef<string | null>(null);
@@ -125,7 +134,8 @@ export function ExerciseRunner({
 
     setFinished(false);
     setFeedback(null);
-    setShowHint(false);
+    setHintStep(0);
+    setHideDictationChips(false);
     setSelectedOption(null);
     setTypedAnswer('');
     setSelectedWords([]);
@@ -168,7 +178,8 @@ export function ExerciseRunner({
 
   useEffect(() => {
     setFeedback(null);
-    setShowHint(false);
+    setHintStep(0);
+    setHideDictationChips(false);
     setSelectedOption(null);
     setTypedAnswer('');
     setSelectedWords([]);
@@ -176,6 +187,87 @@ export function ExerciseRunner({
     setMatchedPairs([]);
     setWrongPair(null);
   }, [currentIndex]);
+
+  const dictationChips = useMemo(() => {
+    if (!exercise || exercise.type !== 'dictation') return [];
+    const targetHanzi = exercise.acceptedHanzi[0] ?? exercise.audioText;
+    const targetPinyin =
+      exercise.acceptedPinyin[0] ?? resolveHanziPinyin(targetHanzi) ?? targetHanzi;
+    const levelPool = ALL_LESSONS.filter((l) => l.level === level).flatMap((l) => l.vocab);
+    const candidates = [...(lessonVocab ?? []), ...levelPool];
+    const seenHanzi = new Set<string>([targetHanzi]);
+    const seenPinyin = new Set<string>([targetPinyin.toLowerCase()]);
+    const distractors: { hanzi: string; pinyin: string }[] = [];
+    for (const v of deterministicShuffle(candidates, `${exercise.id}-dcand`)) {
+      if (distractors.length >= 3) break;
+      if (!v.hanzi || seenHanzi.has(v.hanzi) || seenPinyin.has(v.pinyin.toLowerCase())) continue;
+      seenHanzi.add(v.hanzi);
+      seenPinyin.add(v.pinyin.toLowerCase());
+      distractors.push({ hanzi: v.hanzi, pinyin: v.pinyin });
+    }
+    return deterministicShuffle(
+      [{ hanzi: targetHanzi, pinyin: targetPinyin }, ...distractors],
+      `${exercise.id}-dchips`
+    );
+  }, [exercise, lessonVocab, level]);
+
+  const setMode = (mode: ScriptDisplayMode) => {
+    patchSettings({ scriptMode: mode, showPinyin: mode !== 'hanzi' });
+  };
+
+  const renderScriptModeBar = () => (
+    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+      <span className="font-bold text-[#737C88] mr-1">Ver selector en:</span>
+      {(
+        [
+          ['pinyin', 'Solo Pinyin'],
+          ['both', 'Pinyin + 汉字'],
+          ['hanzi', 'Solo 汉字'],
+        ] as const
+      ).map(([mode, label]) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => setMode(mode)}
+          className={`rounded-full border px-2.5 py-0.5 font-bold transition cursor-pointer ${
+            scriptMode === mode
+              ? 'border-[#C83E37] bg-[#FCECE9] text-[#9F2E28]'
+              : 'border-[#E8E1D5] bg-white text-[#5B6470] hover:border-[#C83E37]/40'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const renderChineseOption = (opt: string) => {
+    if (!hasHanzi(opt)) return <span>{opt}</span>;
+    const toneParenMatch = opt.match(TONE_VOWEL_IN_PARENS_RE);
+    if (toneParenMatch) {
+      if (scriptMode === 'pinyin') {
+        return <span className="font-sans font-bold">{toneParenMatch[1]}</span>;
+      }
+      if (scriptMode === 'hanzi') {
+        return <span className="hanzi-font">{opt.replace(TONE_VOWEL_IN_PARENS_RE, '').trim()}</span>;
+      }
+      return <span className="hanzi-font">{opt}</span>;
+    }
+    const py = resolveHanziPinyin(opt);
+    if (!py) return <span className="hanzi-font">{opt}</span>;
+    if (scriptMode === 'pinyin') {
+      return <span className="font-sans font-bold">{py}</span>;
+    }
+    if (scriptMode === 'both') {
+      return (
+        <span className="flex flex-col leading-snug">
+          <span className="hanzi-font font-bold">{opt}</span>
+          <span className="font-sans text-[11px] font-semibold opacity-80">{py}</span>
+        </span>
+      );
+    }
+    return <span className="hanzi-font">{opt}</span>;
+  };
 
   const shuffledWordIndices = useMemo(() => {
     if (!exercise || exercise.type !== 'word-order') return [];
@@ -544,17 +636,27 @@ export function ExerciseRunner({
                 <p className="text-base sm:text-lg font-extrabold text-[#1E242B]">
                   {exercise.promptEs}
                 </p>
-                {exercise.promptHanzi && (
-                  <p className="hanzi-font text-2xl font-extrabold text-[#C83E37]">
-                    {exercise.promptHanzi}
+                {exercise.promptHanzi && scriptMode === 'pinyin' ? (
+                  <p className="text-xl font-extrabold text-[#C83E37]">
+                    {exercise.promptPinyin ?? resolveHanziPinyin(exercise.promptHanzi) ?? exercise.promptHanzi}
                   </p>
-                )}
-                {exercise.promptPinyin && state.settings.showPinyin && (
-                  <p className="text-sm font-semibold text-[#5B6470]">{exercise.promptPinyin}</p>
+                ) : (
+                  <>
+                    {exercise.promptHanzi && (
+                      <p className="hanzi-font text-2xl font-extrabold text-[#C83E37]">
+                        {exercise.promptHanzi}
+                      </p>
+                    )}
+                    {exercise.promptPinyin && scriptMode === 'both' && (
+                      <p className="text-sm font-semibold text-[#5B6470]">{exercise.promptPinyin}</p>
+                    )}
+                  </>
                 )}
               </div>
               {exercise.audioText && <SpeakButton text={exercise.audioText} showSlow label="Audio" />}
             </div>
+
+            {exercise.options.some((opt) => hasHanzi(opt)) && renderScriptModeBar()}
 
             <div className={`grid gap-2.5 ${isManyOptions ? 'sm:grid-cols-3 grid-cols-2' : 'sm:grid-cols-2'}`}>
               {exercise.options.map((opt, idx) => {
@@ -575,7 +677,7 @@ export function ExerciseRunner({
                     onClick={() => setSelectedOption(idx)}
                     className={`rounded-2xl border px-4 py-3.5 text-left text-sm font-bold transition cursor-pointer disabled:cursor-default ${cls}`}
                   >
-                    {opt}
+                    {renderChineseOption(opt)}
                   </button>
                 );
               })}
@@ -622,14 +724,23 @@ export function ExerciseRunner({
             <div className="flex items-start justify-between gap-3 rounded-2xl border border-[#E8E1D5] bg-[#FAF8F4] p-4">
               <div>
                 <p className="text-[11px] font-bold uppercase text-[#737C88]">{exercise.speakerA}</p>
-                <p className="hanzi-font mt-0.5 text-xl font-extrabold text-[#1E242B]">{exercise.lineAHanzi}</p>
-                {state.settings.showPinyin && (
-                  <p className="text-xs font-semibold text-[#C83E37]">{exercise.lineAPinyin}</p>
+                {scriptMode === 'pinyin' ? (
+                  <p className="mt-0.5 text-xl font-extrabold text-[#1E242B]">
+                    {exercise.lineAPinyin || resolveHanziPinyin(exercise.lineAHanzi) || exercise.lineAHanzi}
+                  </p>
+                ) : (
+                  <>
+                    <p className="hanzi-font mt-0.5 text-xl font-extrabold text-[#1E242B]">{exercise.lineAHanzi}</p>
+                    {scriptMode === 'both' && (
+                      <p className="text-xs font-semibold text-[#C83E37]">{exercise.lineAPinyin}</p>
+                    )}
+                  </>
                 )}
                 <p className="mt-1 text-xs text-[#5B6470]">{exercise.lineAEs}</p>
               </div>
               <SpeakButton text={exercise.lineAHanzi} showSlow size="sm" />
             </div>
+            {renderScriptModeBar()}
             <p className="text-sm font-bold text-[#1E242B]">{exercise.promptEs}</p>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {exercise.options.map((opt, idx) => {
@@ -648,9 +759,9 @@ export function ExerciseRunner({
                     type="button"
                     disabled={Boolean(feedback)}
                     onClick={() => setSelectedOption(idx)}
-                    className={`hanzi-font rounded-2xl border px-4 py-3.5 text-left text-sm font-bold transition cursor-pointer disabled:cursor-default ${cls}`}
+                    className={`rounded-2xl border px-4 py-3.5 text-left text-sm font-bold transition cursor-pointer disabled:cursor-default ${cls}`}
                   >
-                    {opt}
+                    {renderChineseOption(opt)}
                   </button>
                 );
               })}
@@ -662,35 +773,125 @@ export function ExerciseRunner({
           <div className="space-y-4">
             {exercise.type === 'fill-blank' ? (
               <div className="rounded-2xl border border-[#E8E1D5] bg-[#FAF8F4] p-4 space-y-1">
-                <p className="hanzi-font text-2xl font-extrabold text-[#1E242B]">{exercise.sentenceWithBlank}</p>
-                {exercise.sentencePinyin && state.settings.showPinyin && (
-                  <p className="text-xs font-semibold text-[#C83E37]">{exercise.sentencePinyin}</p>
+                {scriptMode === 'pinyin' ? (
+                  <p className="text-xl font-extrabold text-[#1E242B]">
+                    {exercise.sentencePinyin ??
+                      resolveHanziPinyin(exercise.sentenceWithBlank) ??
+                      exercise.sentenceWithBlank}
+                  </p>
+                ) : (
+                  <>
+                    <p className="hanzi-font text-2xl font-extrabold text-[#1E242B]">{exercise.sentenceWithBlank}</p>
+                    {scriptMode === 'both' && (exercise.sentencePinyin || resolveHanziPinyin(exercise.sentenceWithBlank)) && (
+                      <p className="text-xs font-semibold text-[#C83E37]">
+                        {exercise.sentencePinyin ?? resolveHanziPinyin(exercise.sentenceWithBlank)}
+                      </p>
+                    )}
+                  </>
                 )}
                 <p className="text-xs text-[#5B6470]">{exercise.translationEs}</p>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#C9D7EB] bg-[#F4F7FC] p-5 text-center">
                 <p className="text-xs font-bold text-[#2A3F63]">
-                  Escucha y escribe en <strong>hanzi</strong> o <strong>pinyin</strong> (con tonos o números como <code>ni3 hao3</code>)
+                  Escucha y <strong>elige la ficha en Pinyin</strong> (o escribe pinyin sin tildes, ej. <code>xiexie</code>). No hace falta teclado chino.
                 </p>
                 <SpeakButton text={exercise.audioText} variant="solid" size="lg" showSlow label="Escuchar dictado" />
                 <p className="text-xs text-[#5B6470]">Significado: {exercise.translationEs}</p>
               </div>
             )}
 
+            {renderScriptModeBar()}
+
             {exercise.type === 'fill-blank' && exercise.wordBank && (
-              <div className="flex flex-wrap gap-2">
-                {exercise.wordBank.map((w) => (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold text-[#5B6470]">
+                  Elige en el selector (en Pinyin o caracteres) o escribe abajo en pinyin simple:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {exercise.wordBank.map((w) => {
+                    const chipPinyin = exercise.acceptedHanzi.includes(w)
+                      ? (exercise.acceptedPinyin[0] ?? resolveHanziPinyin(w))
+                      : resolveHanziPinyin(w);
+                    const valueToPick = scriptMode === 'pinyin' && chipPinyin ? chipPinyin : w;
+                    const active = typedAnswer === w || (Boolean(chipPinyin) && typedAnswer === chipPinyin);
+                    return (
+                      <button
+                        key={w}
+                        type="button"
+                        disabled={Boolean(feedback)}
+                        onClick={() => setTypedAnswer(valueToPick)}
+                        className={`rounded-2xl border px-4 py-2 text-left transition cursor-pointer disabled:cursor-default ${
+                          active
+                            ? 'border-[#C83E37] bg-[#FCECE9] text-[#9F2E28] ring-2 ring-[#C83E37]/20'
+                            : 'border-[#E8E1D5] bg-white text-[#1E242B] hover:border-[#C83E37]'
+                        }`}
+                      >
+                        {scriptMode === 'pinyin' ? (
+                          <span className="font-sans text-sm font-extrabold">{chipPinyin ?? w}</span>
+                        ) : scriptMode === 'both' && chipPinyin ? (
+                          <span className="flex flex-col leading-tight">
+                            <span className="font-sans text-xs font-extrabold text-[#C83E37]">{chipPinyin}</span>
+                            <span className="hanzi-font text-base font-bold">{w}</span>
+                          </span>
+                        ) : (
+                          <span className="hanzi-font text-base font-bold">{w}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {exercise.type === 'dictation' && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-[#5B6470]">
+                    {hideDictationChips
+                      ? 'Modo escritura libre en pinyin:'
+                      : 'Selector rápido (pulsa en Pinyin o caracteres):'}
+                  </p>
                   <button
-                    key={w}
                     type="button"
-                    disabled={Boolean(feedback)}
-                    onClick={() => setTypedAnswer(w)}
-                    className="hanzi-font rounded-full border border-[#E8E1D5] bg-white px-4 py-1.5 text-sm font-bold text-[#1E242B] hover:border-[#C83E37] cursor-pointer"
+                    onClick={() => setHideDictationChips((h) => !h)}
+                    className="text-[11px] font-bold text-[#3B527B] hover:underline cursor-pointer"
                   >
-                    {w}
+                    {hideDictationChips ? 'Mostrar fichas en Pinyin' : 'Ocultar fichas (escribir a mano)'}
                   </button>
-                ))}
+                </div>
+                {!hideDictationChips && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {dictationChips.map((chip) => {
+                      const valueToPick = scriptMode === 'pinyin' ? chip.pinyin : chip.hanzi;
+                      const active = typedAnswer === chip.hanzi || typedAnswer === chip.pinyin;
+                      return (
+                        <button
+                          key={chip.hanzi}
+                          type="button"
+                          disabled={Boolean(feedback)}
+                          onClick={() => setTypedAnswer(valueToPick)}
+                          className={`rounded-2xl border px-4 py-2.5 text-left transition cursor-pointer disabled:cursor-default ${
+                            active
+                              ? 'border-[#3B527B] bg-[#EBF0F7] text-[#2A3F63] ring-2 ring-[#3B527B]/20'
+                              : 'border-[#E8E1D5] bg-white text-[#1E242B] hover:border-[#3B527B]'
+                          }`}
+                        >
+                          {scriptMode === 'pinyin' ? (
+                            <span className="font-sans text-sm font-extrabold">{chip.pinyin}</span>
+                          ) : scriptMode === 'both' ? (
+                            <span className="flex flex-col leading-tight">
+                              <span className="font-sans text-xs font-extrabold text-[#C83E37]">{chip.pinyin}</span>
+                              <span className="hanzi-font text-base font-bold">{chip.hanzi}</span>
+                            </span>
+                          ) : (
+                            <span className="hanzi-font text-base font-bold">{chip.hanzi}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -705,45 +906,84 @@ export function ExerciseRunner({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && canCheck && !feedback) handleCheck();
               }}
-              placeholder="Escribe hanzi (你好) o pinyin (nǐ hǎo / ni3 hao3)..."
+              placeholder="O escribe en pinyin simple sin tildes (ej. duibuqi)..."
               className="w-full rounded-2xl border border-[#E8E1D5] bg-[#FAF8F4] px-4 py-3 text-base font-bold text-[#1E242B] outline-none focus:border-[#C83E37] focus:bg-white"
             />
 
-            <button
-              type="button"
-              onClick={() => setShowHint((h) => !h)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#7D5310] hover:underline cursor-pointer"
-            >
-              <Lightbulb size={13} />
-              <span>{showHint ? `Pista: ${exercise.hintEs}` : 'Ver pista'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              {hintStep === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHintStep(1)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#7D5310] hover:underline cursor-pointer"
+                >
+                  <Lightbulb size={13} />
+                  <span>Ver pista</span>
+                </button>
+              )}
+              {hintStep >= 1 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E6] px-3 py-1 text-xs font-semibold text-[#7D5310] border border-[#F2E0BC]">
+                  <Lightbulb size={13} /> Pista: {exercise.hintEs}
+                </span>
+              )}
+              {hintStep === 1 && exercise.acceptedPinyin[0] && (
+                <button
+                  type="button"
+                  onClick={() => setHintStep(2)}
+                  className="text-xs font-bold text-[#C83E37] hover:underline cursor-pointer"
+                >
+                  Ver pista de Pinyin
+                </button>
+              )}
+              {hintStep >= 2 && exercise.acceptedPinyin[0] && (
+                <span className="rounded-full bg-[#FCECE9] px-3 py-1 text-xs font-extrabold text-[#9F2E28] border border-[#F2C6BF]">
+                  Pinyin: {exercise.acceptedPinyin[0]}
+                </span>
+              )}
+            </div>
           </div>
         )}
 
         {exercise.type === 'word-order' && (
           <div className="space-y-4">
             <p className="text-sm font-bold text-[#5B6470]">Ordena las fichas para decir: <strong className="text-[#1E242B]">{exercise.translationEs}</strong></p>
+            {renderScriptModeBar()}
 
             <div className="min-h-14 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed border-[#E8E1D5] bg-[#FAF8F4] p-3">
               {selectedWords.length === 0 && (
                 <span className="text-xs text-[#8A929E]">Pulsa las piezas abajo en el orden correcto…</span>
               )}
-              {selectedWords.map((wordIdx) => (
-                <button
-                  key={`sel-${wordIdx}`}
-                  type="button"
-                  disabled={Boolean(feedback)}
-                  onClick={() => setSelectedWords((prev) => prev.filter((i) => i !== wordIdx))}
-                  className="hanzi-font rounded-xl bg-[#1E242B] px-3.5 py-2 text-base font-bold text-white cursor-pointer"
-                >
-                  {exercise.words[wordIdx]}
-                </button>
-              ))}
+              {selectedWords.map((wordIdx) => {
+                const rawWord = exercise.words[wordIdx];
+                const py = exercise.wordPinyins?.[wordIdx] ?? resolveHanziPinyin(rawWord);
+                return (
+                  <button
+                    key={`sel-${wordIdx}`}
+                    type="button"
+                    disabled={Boolean(feedback)}
+                    onClick={() => setSelectedWords((prev) => prev.filter((i) => i !== wordIdx))}
+                    className="rounded-xl bg-[#1E242B] px-3.5 py-2 text-left text-white cursor-pointer"
+                  >
+                    {scriptMode === 'pinyin' && py ? (
+                      <span className="font-sans text-sm font-bold">{py}</span>
+                    ) : scriptMode === 'both' && py ? (
+                      <span className="flex flex-col leading-tight">
+                        <span className="font-sans text-[10px] text-white/80">{py}</span>
+                        <span className="hanzi-font text-base font-bold">{rawWord}</span>
+                      </span>
+                    ) : (
+                      <span className="hanzi-font text-base font-bold">{rawWord}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex flex-wrap gap-2">
               {shuffledWordIndices.map((wordIdx) => {
                 const used = selectedWords.includes(wordIdx);
+                const rawWord = exercise.words[wordIdx];
+                const py = exercise.wordPinyins?.[wordIdx] ?? resolveHanziPinyin(rawWord);
                 return (
                   <button
                     key={`pool-${wordIdx}`}
@@ -756,9 +996,15 @@ export function ExerciseRunner({
                         : 'border-[#E8E1D5] bg-white text-[#1E242B] hover:border-[#C83E37]'
                     }`}
                   >
-                    <span className="hanzi-font block text-base font-bold">{exercise.words[wordIdx]}</span>
-                    {exercise.wordPinyins?.[wordIdx] && state.settings.showPinyin && (
-                      <span className="block text-[10px] text-[#737C88]">{exercise.wordPinyins[wordIdx]}</span>
+                    {scriptMode === 'pinyin' && py ? (
+                      <span className="font-sans text-sm font-bold">{py}</span>
+                    ) : (
+                      <>
+                        <span className="hanzi-font block text-base font-bold">{rawWord}</span>
+                        {py && scriptMode === 'both' && (
+                          <span className="block text-[10px] text-[#737C88]">{py}</span>
+                        )}
+                      </>
                     )}
                   </button>
                 );
@@ -770,12 +1016,14 @@ export function ExerciseRunner({
         {exercise.type === 'matching' && (
           <div className="space-y-4">
             <p className="text-sm font-bold text-[#1E242B]">{exercise.promptEs}</p>
+            {renderScriptModeBar()}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2.5">
                 {exercise.pairs.map((p, idx) => {
                   const done = matchedPairs.includes(idx);
                   const active = matchLeft === idx;
                   const wrong = wrongPair?.[0] === idx;
+                  const leftPy = p.leftPinyin ?? resolveHanziPinyin(p.left);
                   return (
                     <button
                       key={`l-${idx}`}
@@ -795,9 +1043,15 @@ export function ExerciseRunner({
                               : 'border-[#E8E1D5] bg-[#FAF8F4] hover:border-[#C83E37]'
                       }`}
                     >
-                      <span className="hanzi-font block text-base font-extrabold">{p.left}</span>
-                      {p.leftPinyin && state.settings.showPinyin && (
-                        <span className="block text-[11px] text-[#737C88]">{p.leftPinyin}</span>
+                      {scriptMode === 'pinyin' && leftPy ? (
+                        <span className="font-sans block text-sm font-extrabold">{leftPy}</span>
+                      ) : (
+                        <>
+                          <span className="hanzi-font block text-base font-extrabold">{p.left}</span>
+                          {leftPy && scriptMode === 'both' && (
+                            <span className="block text-[11px] text-[#737C88]">{leftPy}</span>
+                          )}
+                        </>
                       )}
                     </button>
                   );
@@ -821,7 +1075,7 @@ export function ExerciseRunner({
                             : 'border-[#E8E1D5] bg-white hover:border-[#1F7A63]'
                       }`}
                     >
-                      {exercise.pairs[rIdx].right}
+                      {renderChineseOption(exercise.pairs[rIdx].right)}
                     </button>
                   );
                 })}

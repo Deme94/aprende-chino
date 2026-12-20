@@ -216,3 +216,34 @@ export function deterministicShuffle<T>(items: T[], seed: string): T[] {
   }
   return arr;
 }
+
+export interface WritingEvaluationResult {
+  effectiveUnits: number;
+  matchedHints: string[];
+}
+
+export function evaluateChineseWriting(
+  text: string,
+  targetHints: string[],
+  targetHintsPinyin: string[] = []
+): WritingEvaluationResult {
+  const hanziCount = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const withoutHanzi = text.replace(/[\u4e00-\u9fff]/g, ' ');
+  const latinRuns = withoutHanzi.match(/[a-zA-Zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]+/g) ?? [];
+  const pinyinUnits = latinRuns.reduce(
+    (sum, tok) => sum + (tok.length <= 5 ? 1 : Math.ceil(tok.length / 3.5)),
+    0
+  );
+  const effectiveUnits = hanziCount + pinyinUnits;
+
+  const plainInput = pinyinToPlain(text);
+  const matchedHints = targetHints.filter((h, i) => {
+    if (text.includes(h)) return true;
+    const hintPy = targetHintsPinyin[i];
+    if (!hintPy) return false;
+    const plainHint = pinyinToPlain(hintPy);
+    return plainHint.length > 0 && plainInput.includes(plainHint);
+  });
+
+  return { effectiveUnits, matchedHints };
+}

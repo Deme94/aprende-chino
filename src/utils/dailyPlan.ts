@@ -78,6 +78,12 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
     ([1, 2, 3] as const).find((r) => !completedRounds.includes(r)) ?? 1;
 
   const currentLevel: HskLevel = nextLesson.level;
+  const includeWriting = state.settings.includeWriting === true;
+  const completedInLevel = ALL_LESSONS.filter(
+    (l) => l.level === currentLevel && Boolean(state.completedLessons[l.id])
+  ).length;
+  const isEarlyBeginner = currentLevel === 'HSK0' && completedInLevel < 2;
+
   const activity = state.dailyActivityByDate?.[today];
   const skippedSet = new Set<DailySkillKey>(activity?.skippedTasks ?? []);
   const dueCount = Object.values(state.srsCards).filter((c) => isCardDue(c)).length;
@@ -100,7 +106,9 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
       id: 'lesson',
       titleEs: `Lección: ${nextLesson.titleEs}`,
       shortLabelEs: 'Lección',
-      subtitleEs: `Directo a Ronda ${nextLessonRound}/3 (${nextLesson.level})`,
+      subtitleEs: state.completedLessons[nextLesson.id]
+        ? `Directo a Ronda ${nextLessonRound}/3 (${nextLesson.level})`
+        : `Vocabulario nuevo + Ronda 1/3 (${nextLesson.level})`,
       minutes: 6,
       to: `/lesson/${nextLesson.id}?round=${nextLessonRound}&daily=1`,
       completed: lessonCount > 0,
@@ -109,37 +117,65 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
       color: '#C83E37',
       bg: '#FCECE9',
     },
-    listening: {
-      id: 'listening',
-      titleEs: `Listening (${currentLevel})`,
-      shortLabelEs: 'Listening',
-      subtitleEs: `Examen directo: ${nextListening.titleEs}`,
-      minutes: 5,
-      to: `/exams?skill=listening&level=${currentLevel}&exam=${nextListening.id}&daily=1`,
-      completed: listeningCount > 0,
-      skipped: listeningCount === 0 && skippedSet.has('listening'),
-      countToday: listeningCount,
-      color: '#3B527B',
-      bg: '#EBF0F7',
-    },
-    speaking: {
-      id: 'speaking',
-      titleEs: `Speaking (${currentLevel})`,
-      shortLabelEs: 'Speaking',
-      subtitleEs: `Examen directo: ${nextSpeaking.titleEs}`,
-      minutes: 4,
-      to: `/exams?skill=speaking&level=${currentLevel}&exam=${nextSpeaking.id}&daily=1`,
-      completed: speakingCount > 0,
-      skipped: speakingCount === 0 && skippedSet.has('speaking'),
-      countToday: speakingCount,
-      color: '#1F7A63',
-      bg: '#E6F4F0',
-    },
+    listening: isEarlyBeginner
+      ? {
+          id: 'listening',
+          titleEs: 'Oído y 4 Tonos (HSK0)',
+          shortLabelEs: 'Oído',
+          subtitleEs: 'Escucha los 4 tonos y haz 1 test de oído',
+          minutes: 5,
+          to: '/phonetics?daily=1',
+          completed: listeningCount > 0,
+          skipped: listeningCount === 0 && skippedSet.has('listening'),
+          countToday: listeningCount,
+          color: '#3B527B',
+          bg: '#EBF0F7',
+        }
+      : {
+          id: 'listening',
+          titleEs: `Listening (${currentLevel})`,
+          shortLabelEs: 'Listening',
+          subtitleEs: `Examen directo: ${nextListening.titleEs}`,
+          minutes: 5,
+          to: `/exams?skill=listening&level=${currentLevel}&exam=${nextListening.id}&daily=1`,
+          completed: listeningCount > 0,
+          skipped: listeningCount === 0 && skippedSet.has('listening'),
+          countToday: listeningCount,
+          color: '#3B527B',
+          bg: '#EBF0F7',
+        },
+    speaking: isEarlyBeginner
+      ? {
+          id: 'speaking',
+          titleEs: 'Speaking de tu lección',
+          shortLabelEs: 'Speaking',
+          subtitleEs: `Pronuncia frases de: ${nextLesson.titleEs}`,
+          minutes: 4,
+          to: `/lesson/${nextLesson.id}?tab=speaking&daily=1`,
+          completed: speakingCount > 0,
+          skipped: speakingCount === 0 && skippedSet.has('speaking'),
+          countToday: speakingCount,
+          color: '#1F7A63',
+          bg: '#E6F4F0',
+        }
+      : {
+          id: 'speaking',
+          titleEs: `Speaking (${currentLevel})`,
+          shortLabelEs: 'Speaking',
+          subtitleEs: `Examen directo: ${nextSpeaking.titleEs}`,
+          minutes: 4,
+          to: `/exams?skill=speaking&level=${currentLevel}&exam=${nextSpeaking.id}&daily=1`,
+          completed: speakingCount > 0,
+          skipped: speakingCount === 0 && skippedSet.has('speaking'),
+          countToday: speakingCount,
+          color: '#1F7A63',
+          bg: '#E6F4F0',
+        },
     writing: {
       id: 'writing',
       titleEs: `Writing (${currentLevel})`,
       shortLabelEs: 'Writing',
-      subtitleEs: `Examen directo: ${nextWriting.titleEs}`,
+      subtitleEs: `Con fichas Pinyin/Hanzi (opcional): ${nextWriting.titleEs}`,
       minutes: 8,
       to: `/exams?skill=writing&level=${currentLevel}&exam=${nextWriting.id}&daily=1`,
       completed: writingCount > 0,
@@ -161,19 +197,33 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
       color: '#7C4D8B',
       bg: '#F4EEF7',
     },
-    reading: {
-      id: 'reading',
-      titleEs: `Reading (${currentLevel})`,
-      shortLabelEs: 'Reading',
-      subtitleEs: `Examen directo: ${nextReading.titleEs}`,
-      minutes: 8,
-      to: `/exams?skill=reading&level=${currentLevel}&exam=${nextReading.id}&daily=1`,
-      completed: readingCount > 0,
-      skipped: readingCount === 0 && skippedSet.has('reading'),
-      countToday: readingCount,
-      color: '#1E607A',
-      bg: '#E8F3F7',
-    },
+    reading: isEarlyBeginner
+      ? {
+          id: 'reading',
+          titleEs: 'Lectura guiada (HSK0)',
+          shortLabelEs: 'Reading',
+          subtitleEs: `Diálogo con audio de: ${nextLesson.titleEs}`,
+          minutes: 6,
+          to: `/lesson/${nextLesson.id}?tab=dialogue&daily=1`,
+          completed: readingCount > 0,
+          skipped: readingCount === 0 && skippedSet.has('reading'),
+          countToday: readingCount,
+          color: '#1E607A',
+          bg: '#E8F3F7',
+        }
+      : {
+          id: 'reading',
+          titleEs: `Reading (${currentLevel})`,
+          shortLabelEs: 'Reading',
+          subtitleEs: `Examen directo: ${nextReading.titleEs}`,
+          minutes: 8,
+          to: `/exams?skill=reading&level=${currentLevel}&exam=${nextReading.id}&daily=1`,
+          completed: readingCount > 0,
+          skipped: readingCount === 0 && skippedSet.has('reading'),
+          countToday: readingCount,
+          color: '#1E607A',
+          bg: '#E8F3F7',
+        },
     practice: {
       id: 'practice',
       titleEs: `Práctica mixta (${currentLevel})`,
@@ -193,8 +243,12 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
     minutes === 15
       ? ['lesson', 'listening', 'speaking']
       : minutes === 30
-        ? ['lesson', 'listening', 'speaking', 'writing', 'review']
-        : ['lesson', 'listening', 'speaking', 'writing', 'review', 'reading', 'practice'];
+        ? includeWriting
+          ? ['lesson', 'listening', 'speaking', 'writing', 'review']
+          : ['lesson', 'listening', 'speaking', 'review']
+        : includeWriting
+          ? ['lesson', 'listening', 'speaking', 'writing', 'review', 'reading', 'practice']
+          : ['lesson', 'listening', 'speaking', 'review', 'reading', 'practice'];
 
   const tasks = orderedKeys.map((k) => taskPool[k]);
   const completedCount = tasks.filter((t) => t.completed).length;

@@ -18,9 +18,10 @@ import {
 import { ALL_LESSONS } from '../data/curriculum';
 import { ALL_VOCAB_BANK_ITEMS } from '../data/vocabBank';
 import { ERROR_DETECTIVE_ITEMS } from '../data/errorDetective';
-import type { HskLevel } from '../types/curriculum';
+import type { HskLevel, ProgressState, ScriptDisplayMode } from '../types/curriculum';
 import { SpeakButton } from '../components/SpeakButton';
 import { speakChinese } from '../utils/speech';
+import { resolveHanziPinyin } from '../utils/pinyinLookup';
 import { deterministicShuffle } from '../utils/textMatch';
 import { playComboChime, playCorrectChime, playFanfare, playWrongThud } from '../utils/sfx';
 import { useProgress } from '../context/ProgressContext';
@@ -34,6 +35,7 @@ interface SimpleWord {
   pinyin: string;
   es: string;
   exampleHanzi: string;
+  examplePinyin: string;
   exampleEs: string;
   level: HskLevel;
 }
@@ -46,6 +48,7 @@ function getAllWords(level: HskLevel | 'ALL'): SimpleWord[] {
       pinyin: v.pinyin,
       es: v.es,
       exampleHanzi: v.exampleHanzi,
+      examplePinyin: v.examplePinyin,
       exampleEs: v.exampleEs,
       level: l.level,
     }))
@@ -56,6 +59,7 @@ function getAllWords(level: HskLevel | 'ALL'): SimpleWord[] {
     pinyin: b.pinyin,
     es: b.es,
     exampleHanzi: b.exampleHanzi,
+    examplePinyin: b.examplePinyin,
     exampleEs: b.exampleEs,
     level: b.level,
   }));
@@ -66,6 +70,42 @@ function getAllWords(level: HskLevel | 'ALL'): SimpleWord[] {
     if (!w.hanzi || seen.has(w.hanzi)) continue;
     seen.add(w.hanzi);
     out.push(w);
+  }
+  return out;
+}
+
+function getStudiedWords(level: HskLevel | 'ALL', state: ProgressState): SimpleWord[] {
+  const srsLessonIds = new Set(Object.values(state.srsCards).map((c) => c.lessonId));
+  const candidateLessons = ALL_LESSONS.filter((l) => level === 'ALL' || l.level === level);
+  const studiedLessons = candidateLessons.filter(
+    (l) => Boolean(state.completedLessons[l.id]) || srsLessonIds.has(l.id)
+  );
+  const source = studiedLessons.length > 0 ? studiedLessons : candidateLessons.slice(0, 1);
+
+  const seen = new Set<string>();
+  const out: SimpleWord[] = [];
+  const pushFromLesson = (lessonList: typeof ALL_LESSONS) => {
+    for (const l of lessonList) {
+      for (const v of l.vocab) {
+        if (!v.hanzi || seen.has(v.hanzi)) continue;
+        seen.add(v.hanzi);
+        out.push({
+          id: v.id,
+          hanzi: v.hanzi,
+          pinyin: v.pinyin,
+          es: v.es,
+          exampleHanzi: v.exampleHanzi,
+          examplePinyin: v.examplePinyin,
+          exampleEs: v.exampleEs,
+          level: l.level,
+        });
+      }
+    }
+  };
+
+  pushFromLesson(source);
+  if (out.length < 6) {
+    pushFromLesson(candidateLessons.slice(0, 2));
   }
   return out;
 }
@@ -93,6 +133,9 @@ export function GamesPage() {
 
   const [level, setLevel] = useState<HskLevel | 'ALL'>(() => parseLv(searchParams.get('level')));
   const [game, setGame] = useState<GameId>(() => parseGame(searchParams.get('game')));
+  const [onlyStudied, setOnlyStudied] = useState(true);
+  const scriptMode: ScriptDisplayMode =
+    state.settings.scriptMode ?? (state.settings.showPinyin ? 'both' : 'hanzi');
 
   useEffect(() => {
     const lv = searchParams.get('level');
@@ -101,7 +144,15 @@ export function GamesPage() {
     if (g) setGame(parseGame(g));
   }, [searchParams]);
 
-  const pool = useMemo(() => getAllWords(level), [level]);
+  const pool = useMemo(
+    () => (onlyStudied ? getStudiedWords(level, state) : getAllWords(level)),
+    [level, onlyStudied, state.completedLessons, state.srsCards]
+  );
+  const wordByHanzi = useMemo(() => {
+    const m = new Map<string, SimpleWord>();
+    for (const w of getAllWords('ALL')) m.set(w.hanzi, w);
+    return m;
+  }, []);
   const getBest = (id: GameId) => state.gameHighScores?.[`${id}-${level}`] ?? 0;
 
   // Match Madness
@@ -299,20 +350,48 @@ export function GamesPage() {
         <h1 className="text-2xl sm:text-3xl font-extrabold">Juega para fijar tonos, caracteres y gramática</h1>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {(['ALL', 'HSK0', 'HSK1', 'HSK2', 'HSK3'] as const).map((lv) => (
-          <button
-            key={lv}
-            type="button"
-            onClick={() => {
-              setLevel(lv);
-              setMRun(false); setMOver(false); setERun(false); setEOver(false); setCRun(false); setCOver(false);
-            }}
-            className={`rounded-full px-4 py-1.5 text-xs font-extrabold cursor-pointer ${level === lv ? 'bg-[#1E242B] text-white' : 'border border-[#E8E1D5] bg-white text-[#5B6470]'}`}
-          >
-            {lv === 'ALL' ? 'Todos' : lv}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {(['ALL', 'HSK0', 'HSK1', 'HSK2', 'HSK3'] as const).map((lv) => (
+            <button
+              key={lv}
+              type="button"
+              onClick={() => {
+                setLevel(lv);
+                setMRun(false); setMOver(false); setERun(false); setEOver(false); setCRun(false); setCOver(false);
+              }}
+              className={`rounded-full px-4 py-1.5 text-xs font-extrabold cursor-pointer ${level === lv ? 'bg-[#1E242B] text-white' : 'border border-[#E8E1D5] bg-white text-[#5B6470]'}`}
+            >
+              {lv === 'ALL' ? 'Todos' : lv}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-[#E8E1D5] bg-white p-0.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyStudied(true);
+                setMRun(false); setMOver(false); setERun(false); setEOver(false); setCRun(false); setCOver(false);
+              }}
+              className={`rounded-full px-3 py-1 cursor-pointer ${onlyStudied ? 'bg-[#1F7A63] text-white' : 'text-[#5B6470]'}`}
+            >
+              Solo lo estudiado (recomendado)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyStudied(false);
+                setMRun(false); setMOver(false); setERun(false); setEOver(false); setCRun(false); setCOver(false);
+              }}
+              className={`rounded-full px-3 py-1 cursor-pointer ${!onlyStudied ? 'bg-[#1E242B] text-white' : 'text-[#5B6470]'}`}
+            >
+              Todo el nivel
+            </button>
+          </div>
+          <span className="text-[11px] font-semibold text-[#737C88]">{pool.length} palabras activas</span>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -353,8 +432,18 @@ export function GamesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2.5">
                   {leftSlots.map((w) => (
-                    <button key={`ml-${w.id}`} type="button" onClick={() => { setSelLeft(w.id); speakChinese(w.hanzi); }} className={`hanzi-font w-full flex items-center justify-between rounded-2xl border px-4 py-3 text-lg font-extrabold cursor-pointer ${selLeft === w.id ? 'border-[#C83E37] bg-[#FCECE9]' : 'border-[#E8E1D5] bg-[#FAF8F4]'}`}>
-                      <span>{w.hanzi}</span><Volume2 size={14} className="opacity-50" />
+                    <button key={`ml-${w.id}`} type="button" onClick={() => { setSelLeft(w.id); speakChinese(w.hanzi); }} className={`w-full flex items-center justify-between rounded-2xl border px-4 py-2.5 text-left cursor-pointer ${selLeft === w.id ? 'border-[#C83E37] bg-[#FCECE9]' : 'border-[#E8E1D5] bg-[#FAF8F4]'}`}>
+                      {scriptMode === 'pinyin' ? (
+                        <span className="text-base font-extrabold text-[#1E242B]">{w.pinyin}</span>
+                      ) : scriptMode === 'both' ? (
+                        <span className="flex flex-col leading-tight">
+                          <span className="hanzi-font text-lg font-extrabold">{w.hanzi}</span>
+                          <span className="text-[11px] font-bold text-[#C83E37]">{w.pinyin}</span>
+                        </span>
+                      ) : (
+                        <span className="hanzi-font text-lg font-extrabold">{w.hanzi}</span>
+                      )}
+                      <Volume2 size={14} className="opacity-50 shrink-0" />
                     </button>
                   ))}
                 </div>
@@ -430,26 +519,51 @@ export function GamesPage() {
                 <span>Puntos: {cScore}</span>
               </div>
               <div className="rounded-2xl bg-[#FAF8F4] border border-[#E8E1D5] p-5">
-                <p className="hanzi-font text-2xl font-extrabold">{cItem.blanked.replace('___', cPick ? cItem.word.hanzi : '____')}</p>
+                {scriptMode === 'pinyin' ? (
+                  <p className="text-xl font-extrabold text-[#1E242B]">
+                    {cItem.word.examplePinyin || resolveHanziPinyin(cItem.word.exampleHanzi) || cItem.blanked}
+                  </p>
+                ) : (
+                  <>
+                    <p className="hanzi-font text-2xl font-extrabold">{cItem.blanked.replace('___', cPick ? cItem.word.hanzi : '____')}</p>
+                    {scriptMode === 'both' && (
+                      <p className="text-xs font-semibold text-[#C83E37] mt-1">
+                        {cPick ? cItem.word.examplePinyin : cItem.word.examplePinyin.replace(cItem.word.pinyin, '____')}
+                      </p>
+                    )}
+                  </>
+                )}
                 <p className="text-sm text-[#5B6470] mt-1">{cItem.word.exampleEs}</p>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {cItem.options.map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={Boolean(cPick)}
-                    onClick={() => {
-                      setCPick(opt);
-                      if (opt === cItem.word.hanzi) { playCorrectChime(sfx); setCScore((s) => s + 10); }
-                      else playWrongThud(sfx);
-                      speakChinese(cItem.word.exampleHanzi);
-                    }}
-                    className={`hanzi-font rounded-2xl border px-3 py-3 text-lg font-extrabold cursor-pointer ${cPick && opt === cItem.word.hanzi ? 'border-[#1F7A63] bg-[#E6F4F0]' : cPick === opt ? 'border-[#C83E37] bg-[#FCECE9]' : 'border-[#E8E1D5] bg-white'}`}
-                  >
-                    {opt}
-                  </button>
-                ))}
+                {cItem.options.map((opt) => {
+                  const py = wordByHanzi.get(opt)?.pinyin ?? resolveHanziPinyin(opt);
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={Boolean(cPick)}
+                      onClick={() => {
+                        setCPick(opt);
+                        if (opt === cItem.word.hanzi) { playCorrectChime(sfx); setCScore((s) => s + 10); }
+                        else playWrongThud(sfx);
+                        speakChinese(cItem.word.exampleHanzi);
+                      }}
+                      className={`rounded-2xl border px-3 py-3 text-left cursor-pointer ${cPick && opt === cItem.word.hanzi ? 'border-[#1F7A63] bg-[#E6F4F0]' : cPick === opt ? 'border-[#C83E37] bg-[#FCECE9]' : 'border-[#E8E1D5] bg-white'}`}
+                    >
+                      {scriptMode === 'pinyin' && py ? (
+                        <span className="font-sans text-base font-extrabold">{py}</span>
+                      ) : scriptMode === 'both' && py ? (
+                        <span className="flex flex-col leading-tight">
+                          <span className="hanzi-font text-lg font-extrabold">{opt}</span>
+                          <span className="font-sans text-[11px] font-bold text-[#C83E37]">{py}</span>
+                        </span>
+                      ) : (
+                        <span className="hanzi-font text-lg font-extrabold">{opt}</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
               {cPick && (
                 <div className="flex justify-end">
@@ -499,39 +613,63 @@ export function GamesPage() {
               </div>
               <p className="text-sm text-[#5B6470]">Intención en español: <strong className="text-[#1E242B]">{curDet.translationEs}</strong></p>
               <div className="flex flex-wrap gap-2 rounded-2xl border-2 border-dashed border-[#E8E1D5] bg-[#FAF8F4] p-5">
-                {curDet.wrongTokens.map((tok, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    disabled={dStep !== 'find'}
-                    onClick={() => {
-                      if (i === curDet.errorIndex) { playCorrectChime(sfx); setDStep('fix'); }
-                      else playWrongThud(sfx);
-                    }}
-                    className={`hanzi-font rounded-xl border px-4 py-2 text-xl font-extrabold cursor-pointer ${dStep !== 'find' && i === curDet.errorIndex ? 'border-[#C83E37] bg-[#FCECE9] text-[#9F2E28] line-through' : 'border-[#E8E1D5] bg-white'}`}
-                  >
-                    {tok}
-                  </button>
-                ))}
+                {curDet.wrongTokens.map((tok, i) => {
+                  const tokPy = resolveHanziPinyin(tok);
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      disabled={dStep !== 'find'}
+                      onClick={() => {
+                        if (i === curDet.errorIndex) { playCorrectChime(sfx); setDStep('fix'); }
+                        else playWrongThud(sfx);
+                      }}
+                      className={`rounded-xl border px-4 py-2 text-left cursor-pointer ${dStep !== 'find' && i === curDet.errorIndex ? 'border-[#C83E37] bg-[#FCECE9] text-[#9F2E28] line-through' : 'border-[#E8E1D5] bg-white'}`}
+                    >
+                      {scriptMode === 'pinyin' && tokPy ? (
+                        <span className="font-sans text-lg font-extrabold">{tokPy}</span>
+                      ) : scriptMode === 'both' && tokPy ? (
+                        <span className="flex flex-col leading-tight">
+                          <span className="hanzi-font text-xl font-extrabold">{tok}</span>
+                          <span className="font-sans text-[10px] font-bold text-[#C83E37]">{tokPy}</span>
+                        </span>
+                      ) : (
+                        <span className="hanzi-font text-xl font-extrabold">{tok}</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
               {dStep === 'fix' && (
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {detOpts.map((opt) => (
-                    <button
-                      key={opt.text}
-                      type="button"
-                      onClick={() => {
-                        setDPick(opt.origIdx);
-                        if (opt.origIdx === curDet.correctOptionIndex) { playCorrectChime(sfx); setDScore((s) => s + 10); }
-                        else playWrongThud(sfx);
-                        setDStep('done');
-                        speakChinese(curDet.correctedSentenceHanzi);
-                      }}
-                      className="hanzi-font rounded-xl border border-[#E8E1D5] bg-white px-4 py-3 text-sm font-bold hover:border-[#1F7A63] cursor-pointer"
-                    >
-                      {opt.text}
-                    </button>
-                  ))}
+                  {detOpts.map((opt) => {
+                    const optPy = resolveHanziPinyin(opt.text);
+                    return (
+                      <button
+                        key={opt.text}
+                        type="button"
+                        onClick={() => {
+                          setDPick(opt.origIdx);
+                          if (opt.origIdx === curDet.correctOptionIndex) { playCorrectChime(sfx); setDScore((s) => s + 10); }
+                          else playWrongThud(sfx);
+                          setDStep('done');
+                          speakChinese(curDet.correctedSentenceHanzi);
+                        }}
+                        className="rounded-xl border border-[#E8E1D5] bg-white px-4 py-3 text-left text-sm font-bold hover:border-[#1F7A63] cursor-pointer"
+                      >
+                        {scriptMode === 'pinyin' && optPy ? (
+                          <span className="font-sans">{optPy}</span>
+                        ) : scriptMode === 'both' && optPy ? (
+                          <span className="flex flex-col leading-tight">
+                            <span className="hanzi-font">{opt.text}</span>
+                            <span className="font-sans text-[11px] font-semibold text-[#C83E37]">{optPy}</span>
+                          </span>
+                        ) : (
+                          <span className="hanzi-font">{opt.text}</span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
               {dStep === 'done' && (

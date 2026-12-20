@@ -31,6 +31,8 @@ function getYesterdayKey(dateStr: string): string {
 export const DEFAULT_SETTINGS: UserSettings = {
   uiMode: 'full',
   showPinyin: true,
+  scriptMode: 'both',
+  includeWriting: false,
   speechRate: 1.0,
   preferredVoiceURI: '',
   dailyGoalXp: 60,
@@ -112,6 +114,13 @@ export function validateProgress(raw: unknown): ProgressState | null {
   const settings: UserSettings = {
     uiMode: s.uiMode === 'pinyin' || s.uiMode === 'hanzi' || s.uiMode === 'full' ? s.uiMode : 'full',
     showPinyin: s.showPinyin !== false,
+    scriptMode:
+      s.scriptMode === 'both' || s.scriptMode === 'pinyin' || s.scriptMode === 'hanzi'
+        ? s.scriptMode
+        : s.showPinyin === false
+          ? 'hanzi'
+          : 'both',
+    includeWriting: s.includeWriting === true,
     speechRate: s.speechRate === 0.7 ? 0.7 : 1.0,
     preferredVoiceURI: typeof s.preferredVoiceURI === 'string' ? s.preferredVoiceURI : '',
     dailyGoalXp: typeof s.dailyGoalXp === 'number' && s.dailyGoalXp > 0 ? s.dailyGoalXp : 60,

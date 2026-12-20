@@ -34,6 +34,7 @@ import { SpeakingWidget } from '../components/SpeakingWidget';
 import { PinyinToneBar } from '../components/PinyinToneBar';
 import { playFanfare } from '../utils/sfx';
 import { buildDailyPlan } from '../utils/dailyPlan';
+import { evaluateChineseWriting } from '../utils/textMatch';
 import { clearDailyResume, clearExamDraft, getExamDraft, saveExamDraft } from '../utils/sessionDraft';
 
 type HubTab = 'full' | SkillExamSkill;
@@ -455,6 +456,10 @@ function WritingRunner({ exam, route, isDailyMode, onBack, onSubmitScore }: {
   const [checked, setChecked] = useState<Record<number, boolean>>(() => initialDraft?.writingChecked ?? {});
   const [restored, setRestored] = useState(() => Boolean(initialDraft?.writingText?.trim()));
   const [submitted, setSubmitted] = useState(false);
+  const [insertMode, setInsertMode] = useState<'pinyin' | 'hanzi'>(() =>
+    state.settings.scriptMode === 'hanzi' ? 'hanzi' : 'pinyin'
+  );
+  const [showTemplate, setShowTemplate] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -463,16 +468,38 @@ function WritingRunner({ exam, route, isDailyMode, onBack, onSubmitScore }: {
     saveExamDraft({ examId: exam.id, skill: 'writing', route, labelEs: `Writing: ${exam.titleEs}`, writingText: text, writingChecked: checked, updatedAt: Date.now() });
   }, [text, checked, submitted, exam.id, exam.titleEs, route]);
 
-  const charCount = text.replace(/\s+/g, '').length;
-  const matchedHints = exam.targetHints.filter((h) => text.includes(h));
+  const { effectiveUnits, matchedHints } = useMemo(
+    () => evaluateChineseWriting(text, exam.targetHints, exam.targetHintsPinyin),
+    [text, exam.targetHints, exam.targetHintsPinyin]
+  );
   const checkCount = Object.values(checked).filter(Boolean).length;
   const score = Math.min(
     100,
-    Math.min(50, Math.round((charCount / exam.minChars) * 50)) +
+    Math.min(50, Math.round((effectiveUnits / exam.minChars) * 50)) +
       Math.round((matchedHints.length / exam.targetHints.length) * 30) +
       Math.round((checkCount / exam.checklistEs.length) * 20)
   );
-  const passed = charCount >= exam.minChars && score >= 65;
+  const passed = effectiveUnits >= exam.minChars && score >= 65;
+
+  const appendBlock = (block: { hanzi: string; pinyin: string }) => {
+    const token = insertMode === 'pinyin' ? block.pinyin : block.hanzi;
+    setText((prev) => {
+      if (!prev) return token;
+      const needsSpace = insertMode === 'pinyin' && !prev.endsWith(' ');
+      return needsSpace ? `${prev} ${token}` : `${prev}${token}`;
+    });
+  };
+
+  const undoLastChunk = () => {
+    setText((prev) => {
+      const trimmed = prev.trimEnd();
+      if (!trimmed) return '';
+      const lastSpace = trimmed.lastIndexOf(' ');
+      if (lastSpace > 0) return trimmed.slice(0, lastSpace);
+      const chars = Array.from(trimmed);
+      return chars.slice(0, Math.max(0, chars.length - 2)).join('');
+    });
+  };
 
   const insertTone = (ch: string) => {
     const el = textareaRef.current;
@@ -509,41 +536,115 @@ function WritingRunner({ exam, route, isDailyMode, onBack, onSubmitScore }: {
       <div className="rounded-3xl border border-[#E8E1D5] bg-white p-5 sm:p-6 space-y-4">
         {restored && !submitted && (
           <div className="flex items-center justify-between rounded-2xl border border-[#F2E0BC] bg-[#FDF5E6] px-4 py-2 text-xs font-bold text-[#7D5310]">
-            <span>💾 Borrador restaurado ({charCount} caracteres)</span>
+            <span>💾 Borrador restaurado ({effectiveUnits} unidades)</span>
             <button type="button" onClick={reset} className="underline cursor-pointer">Limpiar</button>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-[#FDF5E6] px-2.5 py-0.5 text-xs font-extrabold text-[#9C6615]">{exam.level} · Writing</span>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${charCount >= exam.minChars ? 'bg-[#E6F4F0] text-[#1F7A63]' : 'bg-[#F3EEE5] text-[#5B6470]'}`}>
-            {charCount} / {exam.minChars}+ caracteres
+          <span className="rounded-full bg-[#FDF5E6] px-2.5 py-0.5 text-xs font-extrabold text-[#9C6615]">{exam.level} · Writing opcional</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${effectiveUnits >= exam.minChars ? 'bg-[#E6F4F0] text-[#1F7A63]' : 'bg-[#F3EEE5] text-[#5B6470]'}`}>
+            {effectiveUnits} / {exam.minChars}+ palabras/car.
           </span>
         </div>
         <h2 className="text-xl font-extrabold">{exam.titleEs}</h2>
-        <div className="rounded-2xl border border-[#F2E0BC] bg-[#FFFBF2] p-4 space-y-1">
+        <div className="rounded-2xl border border-[#F2E0BC] bg-[#FFFBF2] p-4 space-y-2">
           <p className="text-xs font-bold text-[#7D5310]">{exam.scenarioEs}</p>
           <p className="text-sm font-bold text-[#1E242B]">{exam.promptEs}</p>
+          <button
+            type="button"
+            onClick={() => setShowTemplate((s) => !s)}
+            className="text-xs font-bold text-[#9C6615] underline cursor-pointer"
+          >
+            {showTemplate ? 'Ocultar plantilla guiada' : 'Ver plantilla guiada'}
+          </button>
+          {showTemplate && (
+            <p className="rounded-xl bg-white border border-[#F2E0BC] px-3 py-2 text-xs text-[#5C3D0C]">
+              {exam.starterTemplateEs}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {exam.targetHints.map((h) => {
+          {exam.targetHints.map((h, i) => {
             const hit = matchedHints.includes(h);
+            const py = exam.targetHintsPinyin[i];
             return (
-              <span key={h} className={`hanzi-font rounded-full border px-2.5 py-1 text-xs font-bold ${hit ? 'border-[#1F7A63] bg-[#E6F4F0] text-[#1F7A63]' : 'border-[#E8E1D5] bg-[#FAF8F4] text-[#737C88]'}`}>
-                {hit ? '✓ ' : ''}{h}
+              <span key={h} className={`rounded-full border px-2.5 py-1 text-xs font-bold ${hit ? 'border-[#1F7A63] bg-[#E6F4F0] text-[#1F7A63]' : 'border-[#E8E1D5] bg-[#FAF8F4] text-[#737C88]'}`}>
+                {hit ? '✓ ' : ''}{py ? `${py} · ` : ''}<span className="hanzi-font">{h}</span>
               </span>
             );
           })}
         </div>
 
+        {/* Clickable phrase builder (no Chinese keyboard needed) */}
+        <div className="rounded-2xl border border-[#E8E1D5] bg-[#FAF8F4] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-extrabold text-[#1E242B]">
+              Constructor con fichas (sin teclado chino — pulsa para añadir)
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-full border border-[#E8E1D5] bg-white p-0.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setInsertMode('pinyin')}
+                  className={`rounded-full px-2.5 py-0.5 cursor-pointer ${insertMode === 'pinyin' ? 'bg-[#C83E37] text-white' : 'text-[#5B6470]'}`}
+                >
+                  Insertar Pinyin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInsertMode('hanzi')}
+                  className={`rounded-full px-2.5 py-0.5 cursor-pointer ${insertMode === 'hanzi' ? 'bg-[#1E242B] text-white' : 'text-[#5B6470]'}`}
+                >
+                  Insertar Hanzi
+                </button>
+              </div>
+              <button
+                type="button"
+                disabled={!text}
+                onClick={undoLastChunk}
+                className="rounded-full border border-[#E8E1D5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#5B6470] disabled:opacity-40 cursor-pointer"
+              >
+                Borrar último
+              </button>
+              <button
+                type="button"
+                disabled={!text}
+                onClick={() => setText('')}
+                className="rounded-full border border-[#E8E1D5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#9F2E28] disabled:opacity-40 cursor-pointer"
+              >
+                Limpiar
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {exam.wordBlocks.map((b, idx) => (
+              <button
+                key={`${b.hanzi}-${idx}`}
+                type="button"
+                disabled={submitted}
+                onClick={() => appendBlock(b)}
+                className="rounded-xl border border-[#E8E1D5] bg-white px-3 py-2 text-left transition hover:border-[#C83E37] hover:bg-[#FFF8F6] cursor-pointer disabled:opacity-50"
+              >
+                <span className="block text-xs font-extrabold text-[#C83E37]">{b.pinyin}</span>
+                {insertMode === 'hanzi' && (
+                  <span className="hanzi-font block text-sm font-bold text-[#1E242B]">{b.hanzi}</span>
+                )}
+                <span className="block text-[10px] text-[#737C88]">{b.es}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         <PinyinToneBar onInsert={insertTone} />
         <textarea
           ref={textareaRef}
-          rows={5}
+          rows={4}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Escribe en caracteres chinos (hanzi) o apóyate en pinyin…"
-          className="hanzi-font w-full rounded-2xl border border-[#E8E1D5] bg-[#FAF8F4] p-4 text-base outline-none focus:border-[#C83E37] focus:bg-white"
+          placeholder="Pulsa las fichas de arriba o escribe en pinyin simple sin tildes (ej. ni hao, wo jiao David)…"
+          className="w-full rounded-2xl border border-[#E8E1D5] bg-[#FAF8F4] p-4 text-base outline-none focus:border-[#C83E37] focus:bg-white"
         />
 
         <div className="rounded-2xl border border-[#E8E1D5] bg-[#FAF8F4] p-4 space-y-2">
@@ -558,7 +659,7 @@ function WritingRunner({ exam, route, isDailyMode, onBack, onSubmitScore }: {
 
         {!submitted ? (
           <div className="flex justify-end">
-            <button type="button" disabled={charCount < 4} onClick={submit} className="h-11 rounded-full bg-[#D4942A] px-6 text-sm font-bold text-white disabled:opacity-40 cursor-pointer">
+            <button type="button" disabled={effectiveUnits < 3} onClick={submit} className="h-11 rounded-full bg-[#D4942A] px-6 text-sm font-bold text-white disabled:opacity-40 cursor-pointer">
               Entregar y ver modelo
             </button>
           </div>

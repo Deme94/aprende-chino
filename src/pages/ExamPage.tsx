@@ -5,7 +5,7 @@ import { LEVEL_EXAMS } from '../data/exams';
 import { useProgress } from '../context/ProgressContext';
 import { SpeakButton } from '../components/SpeakButton';
 import { PinyinToneBar } from '../components/PinyinToneBar';
-import { checkChineseAnswer } from '../utils/textMatch';
+import { checkChineseAnswer, evaluateChineseWriting } from '../utils/textMatch';
 import { playFanfare } from '../utils/sfx';
 
 export function ExamPage() {
@@ -26,7 +26,7 @@ export function ExamPage() {
     if (q.type === 'multiple-choice') return val === q.correctIndex;
     return typeof val === 'string' && checkChineseAnswer(val, q.acceptedHanzi, q.acceptedPinyin).isCorrect;
   }).length;
-  const writingUnits = writingText.replace(/\s+/g, '').length;
+  const writingUnits = evaluateChineseWriting(writingText, [], []).effectiveUnits;
 
   const objectiveTotal = exam.reading.length + exam.listening.length + exam.useOfLanguage.length;
   const objectiveScore = Math.round(((readCorrect + lstCorrect + useCorrect) / objectiveTotal) * 80);
@@ -176,7 +176,9 @@ export function ExamPage() {
           <h2 className="text-lg font-extrabold">4. Expresión escrita</h2>
           <span className="text-xs font-bold text-[#5B6470]">{writingUnits}/{exam.writing.minChars}+ car.</span>
         </div>
-        <p className="text-xs text-[#5B6470]">{exam.writing.promptEs}</p>
+        <p className="text-xs text-[#5B6470]">
+          {exam.writing.promptEs} <strong>Puedes escribir en Pinyin simple sin tildes o en caracteres chinos.</strong>
+        </p>
         <PinyinToneBar onInsert={(ch) => setWritingText((t) => t + ch)} />
         <textarea
           rows={4}

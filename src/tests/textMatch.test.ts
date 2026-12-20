@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkChineseAnswer,
+  evaluateChineseWriting,
   evaluateSpokenChinese,
   markedPinyinToNumbered,
   normalizeChinese,
@@ -32,6 +33,27 @@ describe('Chinese textMatch utilities', () => {
     expect(toneless.toneWarning).toBe(true);
 
     expect(checkChineseAnswer('再见', ['你好'], ['nǐ hǎo']).isCorrect).toBe(false);
+  });
+
+  it('grades Chinese writing fairly for Hanzi, plain Pinyin, and mixed inputs', () => {
+    const hints = ['你好', '我叫', '西班牙', '家'];
+    const hintsPy = ['nǐ hǎo', 'wǒ jiào', 'Xībānyá', 'jiā'];
+
+    const hanziRes = evaluateChineseWriting('你好！我叫大卫，我是西班牙人。我家有三口人。', hints, hintsPy);
+    expect(hanziRes.effectiveUnits).toBeGreaterThanOrEqual(10);
+    expect(hanziRes.matchedHints).toEqual(hints);
+
+    const plainPyRes = evaluateChineseWriting(
+      'ni hao wo jiao David wo shi Xibanyaren wo jia you san kou ren',
+      hints,
+      hintsPy
+    );
+    expect(plainPyRes.effectiveUnits).toBeGreaterThanOrEqual(10);
+    expect(plainPyRes.matchedHints).toEqual(hints);
+
+    const mixedRes = evaluateChineseWriting('你好! wo jiao David, 我是 Xībānyárén, wo jia you san kou ren', hints, hintsPy);
+    expect(mixedRes.effectiveUnits).toBeGreaterThanOrEqual(10);
+    expect(mixedRes.matchedHints).toEqual(hints);
   });
 
   it('evaluates spoken Mandarin character accuracy', () => {

@@ -1,12 +1,21 @@
-import { useState } from 'react';
-import { AudioWaveform, CheckCircle2, Headphones, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowRight, AudioWaveform, CheckCircle2, Headphones, Sparkles } from 'lucide-react';
 import { MINIMAL_PAIR_SETS, TONE_GUIDE, TRICKY_SOUNDS_ES } from '../data/phonetics';
 import { SpeakButton } from '../components/SpeakButton';
 import { speakChinese } from '../utils/speech';
+import { useProgress } from '../context/ProgressContext';
+import { buildDailyPlan } from '../utils/dailyPlan';
 
 export function PhoneticsPage() {
+  const { state, logSkillActivity } = useProgress();
+  const [searchParams] = useSearchParams();
+  const isDailyMode = searchParams.get('daily') === '1';
+  const dailyPlan = useMemo(() => (isDailyMode ? buildDailyPlan(state) : null), [isDailyMode, state]);
+
   const [quizTarget, setQuizTarget] = useState<{ setId: string; choice: 'a' | 'b'; prompt: string; a: string; b: string } | null>(null);
   const [quizResult, setQuizResult] = useState<string | null>(null);
+  const [markedToday, setMarkedToday] = useState(false);
 
   const startQuiz = (setId: string) => {
     const set = MINIMAL_PAIR_SETS.find((s) => s.id === setId);
@@ -19,9 +28,22 @@ export function PhoneticsPage() {
     speakChinese(target);
   };
 
+  const answerQuiz = (picked: 'a' | 'b') => {
+    if (!quizTarget) return;
+    setQuizResult(
+      quizTarget.choice === picked
+        ? '✅ ¡Oído afinado! Registrado en tu Plan de Hoy.'
+        : '❌ Era la otra opción — escucha de nuevo. ¡Sigue así!'
+    );
+    logSkillActivity('listening', 1);
+    setMarkedToday(true);
+  };
+
+  const listeningDoneToday = markedToday || Boolean(dailyPlan?.tasks.find((t) => t.id === 'listening')?.completed);
+
   return (
     <div className="space-y-8 animate-fade-in">
-      <div className="space-y-2">
+      <div className="space-y-3">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FCECE9] px-3 py-1 text-xs font-bold text-[#9F2E28]">
           <AudioWaveform size={14} /> Laboratorio de Pinyin y 4 Tonos
         </span>
@@ -31,6 +53,36 @@ export function PhoneticsPage() {
         <p className="text-sm text-[#5B6470]">
           Pulsa cada ejemplo para oír la grabación nativa `zh-CN` y haz el reto de pares mínimos para diferenciar aire y tonos.
         </p>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              logSkillActivity('listening', 1);
+              setMarkedToday(true);
+            }}
+            className={`inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-extrabold transition cursor-pointer ${
+              listeningDoneToday
+                ? 'border border-[#C6E4D4] bg-[#E6F4F0] text-[#1F7A63]'
+                : 'bg-[#3B527B] text-white hover:bg-[#2A3F63]'
+            }`}
+          >
+            <CheckCircle2 size={15} />
+            <span>
+              {listeningDoneToday ? 'Oído y tonos practicados hoy ✓' : 'Marcar oído y tonos practicados hoy'}
+            </span>
+          </button>
+
+          {isDailyMode && listeningDoneToday && dailyPlan?.nextTask && (
+            <Link
+              to={dailyPlan.nextTask.to}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#1F7A63] px-5 text-xs font-extrabold text-white"
+            >
+              <span>Siguiente reto: {dailyPlan.nextTask.shortLabelEs}</span>
+              <ArrowRight size={14} />
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* 4 Tones + Neutral */}
@@ -126,14 +178,14 @@ export function PhoneticsPage() {
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => setQuizResult(quizTarget.choice === 'a' ? '✅ ¡Oído afinado!' : '❌ Era la otra opción — escucha de nuevo.')}
+                      onClick={() => answerQuiz('a')}
                       className="rounded-lg border border-[#E8E1D5] bg-white px-3 py-2 text-xs font-bold cursor-pointer hover:border-[#3B527B]"
                     >
                       {quizTarget.a}
                     </button>
                     <button
                       type="button"
-                      onClick={() => setQuizResult(quizTarget.choice === 'b' ? '✅ ¡Oído afinado!' : '❌ Era la otra opción — escucha de nuevo.')}
+                      onClick={() => answerQuiz('b')}
                       className="rounded-lg border border-[#E8E1D5] bg-white px-3 py-2 text-xs font-bold cursor-pointer hover:border-[#3B527B]"
                     >
                       {quizTarget.b}
