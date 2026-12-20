@@ -8,7 +8,10 @@ import {
   type RecognitionErrorCode,
   type RecognizerController,
 } from '../utils/speech';
-import { evaluateSpokenChinese, type SpokenEvaluationResult } from '../utils/textMatch';
+import {
+  evaluateSpokenChineseDetailed,
+  type DetailedSpokenChineseResult,
+} from '../utils/spokenEval';
 import { SpeakButton } from './SpeakButton';
 import { useProgress } from '../context/ProgressContext';
 import type { ScriptDisplayMode } from '../types/curriculum';
@@ -49,7 +52,7 @@ export function SpeakingWidget({
   const [errorCode, setErrorCode] = useState<RecognitionErrorCode | null>(null);
   const [permCheckStatus, setPermCheckStatus] = useState<string | null>(null);
   const [checkingPerm, setCheckingPerm] = useState(false);
-  const [evaluation, setEvaluation] = useState<SpokenEvaluationResult | null>(null);
+  const [evaluation, setEvaluation] = useState<DetailedSpokenChineseResult | null>(null);
   const [selfChecked, setSelfChecked] = useState(false);
   const controllerRef = useRef<RecognizerController | null>(null);
 
@@ -107,7 +110,7 @@ export function SpeakingWidget({
       onStart: () => setPhase('listening'),
       onInterim: (text) => setInterim(text),
       onResult: (alts) => {
-        const res = evaluateSpokenChinese(targetHanzi, alts);
+        const res = evaluateSpokenChineseDetailed(targetHanzi, alts, targetPinyin);
         setEvaluation(res);
         setPhase('idle');
         onResult?.(res.passed, res.score);
@@ -306,13 +309,13 @@ export function SpeakingWidget({
 
       {evaluation && (
         <div
-          className={`mt-4 rounded-xl border p-4 animate-fade-in ${
+          className={`mt-4 rounded-xl border p-4 animate-fade-in space-y-3 ${
             evaluation.passed ? 'border-[#B8DCCB] bg-[#E6F4F0]' : 'border-[#F2C6BF] bg-[#FCECE9]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`text-sm font-bold ${evaluation.passed ? 'text-[#1F7A63]' : 'text-[#9F2E28]'}`}>
-              {evaluation.passed ? '¡太棒了! Muy buena pronunciación' : 'Casi — repite cuidando los tonos'}
+              {evaluation.passed ? '¡太棒了! Muy buena pronunciación' : 'Casi — revisa las sílabas marcadas'}
             </span>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold text-white ${
@@ -323,23 +326,77 @@ export function SpeakingWidget({
             </span>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {evaluation.charDiff.map((item, idx) => (
-              <span
-                key={`${item.char}-${idx}`}
-                className={`hanzi-font rounded-lg px-2.5 py-1 text-base font-bold ${
-                  item.matched
-                    ? 'bg-white text-[#1F7A63] border border-[#B8DCCB]'
-                    : 'bg-white text-[#9F2E28] border border-[#F2C6BF] line-through'
-                }`}
-              >
-                {item.char}
-              </span>
-            ))}
+          <p className="text-[11px] font-semibold text-[#5B6470]">
+            🟢 Bien · 🟡 Tono / casi · 🔴 Repetir
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            {evaluation.syllables.map((item, idx) => {
+              const cardCls =
+                item.status === 'exact'
+                  ? 'bg-white text-[#1F7A63] border-[#B8DCCB]'
+                  : item.status === 'tone' || item.status === 'near'
+                    ? 'bg-[#FFF8EB] text-[#9C6615] border-[#F2D28B]'
+                    : 'bg-white text-[#9F2E28] border-[#F2C6BF]';
+              const badgeCls =
+                item.status === 'exact'
+                  ? 'bg-[#E6F4F0] text-[#1F7A63]'
+                  : item.status === 'tone' || item.status === 'near'
+                    ? 'bg-[#FDF0CC] text-[#7D5310]'
+                    : 'bg-[#FCECE9] text-[#9F2E28]';
+              const toneTag = item.expectedTone === 5 ? 'T0' : `T${item.expectedTone}`;
+              const heardToneTag = item.heardTone ? (item.heardTone === 5 ? 'T0' : `T${item.heardTone}`) : '';
+
+              return (
+                <div
+                  key={`${item.char}-${idx}`}
+                  className={`rounded-xl border px-3 py-2 text-center min-w-[60px] ${cardCls}`}
+                >
+                  <div className="flex items-center justify-center gap-1">
+                    {scriptMode === 'pinyin' ? (
+                      <span className="text-sm font-extrabold">{item.expectedPinyin}</span>
+                    ) : scriptMode === 'both' ? (
+                      <span className="text-xs font-extrabold">{item.expectedPinyin}</span>
+                    ) : (
+                      <span className="hanzi-font text-lg font-extrabold">{item.char}</span>
+                    )}
+                    <span className={`rounded px-1 py-0.5 text-[9px] font-extrabold ${badgeCls}`}>
+                      {toneTag}
+                    </span>
+                  </div>
+                  {scriptMode === 'both' && (
+                    <span className="hanzi-font block text-base font-bold leading-tight">{item.char}</span>
+                  )}
+                  {scriptMode === 'hanzi' && item.status !== 'exact' && (
+                    <span className="block text-[10px] font-bold">{item.expectedPinyin}</span>
+                  )}
+                  {(item.status === 'tone' || item.status === 'near') && item.heardPinyin && (
+                    <span className="mt-0.5 block text-[9px] font-semibold opacity-90">
+                      oído: {item.heardPinyin} ({heardToneTag})
+                    </span>
+                  )}
+                  {item.status === 'miss' && (
+                    <span className="mt-0.5 block text-[9px] font-semibold opacity-90">
+                      {item.heardPinyin ? `oído: ${item.heardPinyin}` : 'faltó'}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
-          <p className="mt-2 text-xs text-[#5B6470]">
-            Escuchado: <span className="hanzi-font font-bold text-[#1E242B]">“{evaluation.bestTranscript}”</span>
+          <p className="text-xs font-bold text-[#1E242B]">{evaluation.summaryEs}</p>
+
+          <p className="text-xs text-[#5B6470]">
+            Escuchado:{' '}
+            {evaluation.bestTranscriptPinyin && (
+              <span className="font-bold text-[#1E242B]">“{evaluation.bestTranscriptPinyin}”</span>
+            )}
+            {scriptMode !== 'pinyin' && (
+              <span className="hanzi-font font-bold text-[#5B6470] ml-1.5">
+                ({evaluation.bestTranscript})
+              </span>
+            )}
           </p>
         </div>
       )}
