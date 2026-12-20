@@ -31,12 +31,25 @@ interface SpeechRecognitionErrorEventLike {
   error: string;
 }
 
+export type RecognitionErrorCode =
+  | 'not-allowed'
+  | 'service-not-allowed'
+  | 'audio-capture'
+  | 'no-speech'
+  | 'network'
+  | 'language-not-supported'
+  | 'unsupported'
+  | 'aborted'
+  | 'start-failed'
+  | 'unknown';
+
 interface SpeechRecognitionInstance {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
   onstart: (() => void) | null;
+  onaudiostart?: (() => void) | null;
   onresult: ((e: SpeechRecognitionEventLike) => void) | null;
   onerror: ((e: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
@@ -245,11 +258,51 @@ export interface RecognizerController {
   abort: () => void;
 }
 
+let activeRecognizer: RecognizerController | null = null;
+let cloudSttUnavailable = false;
+
+export function isCloudSttFallbackError(code: RecognitionErrorCode): boolean {
+  return (
+    code === 'network' ||
+    code === 'service-not-allowed' ||
+    code === 'unsupported' ||
+    code === 'language-not-supported' ||
+    code === 'start-failed'
+  );
+}
+
+export function isCloudSttMarkedUnavailable(): boolean {
+  return cloudSttUnavailable;
+}
+
+export function markCloudSttUnavailable(): void {
+  cloudSttUnavailable = true;
+}
+
+export function resetCloudSttAvailability(): void {
+  cloudSttUnavailable = false;
+}
+
+function mapRecognitionError(raw: string): RecognitionErrorCode {
+  if (
+    raw === 'not-allowed' ||
+    raw === 'service-not-allowed' ||
+    raw === 'audio-capture' ||
+    raw === 'no-speech' ||
+    raw === 'network' ||
+    raw === 'language-not-supported' ||
+    raw === 'aborted'
+  ) {
+    return raw;
+  }
+  return 'unknown';
+}
+
 export function createChineseRecognizer(handlers: {
   onStart?: () => void;
   onInterim?: (text: string) => void;
   onResult: (alternatives: string[]) => void;
-  onError?: (errorCode: string) => void;
+  onError?: (errorCode: RecognitionErrorCode) => void;
   onEnd?: () => void;
 }): RecognizerController {
   const Ctor = getSpeechRecognitionCtor();
@@ -267,11 +320,33 @@ export function createChineseRecognizer(handlers: {
   rec.interimResults = true;
   rec.maxAlternatives = 4;
 
+  let started = false;
   let delivered = false;
+  let hadError = false;
+  let userStopped = false;
+  let lastInterim = '';
+  let startTimer: ReturnType<typeof setTimeout> | null = null;
 
-  rec.onstart = () => handlers.onStart?.();
+  const clearWatchdog = () => {
+    if (startTimer !== null) {
+      clearTimeout(startTimer);
+      startTimer = null;
+    }
+  };
+
+  const markStarted = () => {
+    clearWatchdog();
+    if (!started) {
+      started = true;
+      handlers.onStart?.();
+    }
+  };
+
+  rec.onstart = markStarted;
+  rec.onaudiostart = markStarted;
 
   rec.onresult = (event) => {
+    markStarted();
     let interim = '';
     const finalAlts: string[] = [];
 
@@ -279,7 +354,7 @@ export function createChineseRecognizer(handlers: {
       const res = event.results[i];
       if (res.isFinal) {
         for (let j = 0; j < res.length; j++) {
-          const t = res[j]?.transcript;
+          const t = res[j]?.transcript?.trim();
           if (t) finalAlts.push(t);
         }
       } else {
@@ -287,7 +362,11 @@ export function createChineseRecognizer(handlers: {
       }
     }
 
-    if (interim) handlers.onInterim?.(interim);
+    const cleanInterim = interim.trim();
+    if (cleanInterim) {
+      lastInterim = cleanInterim;
+      handlers.onInterim?.(cleanInterim);
+    }
     if (finalAlts.length > 0) {
       delivered = true;
       handlers.onResult(finalAlts);
@@ -295,27 +374,59 @@ export function createChineseRecognizer(handlers: {
   };
 
   rec.onerror = (event) => {
-    handlers.onError?.(event.error || 'unknown');
-  };
-
-  rec.onend = () => {
-    if (!delivered) {
-      handlers.onEnd?.();
-    } else {
-      handlers.onEnd?.();
+    clearWatchdog();
+    const mapped = mapRecognitionError(event.error || 'unknown');
+    if (mapped === 'aborted' && userStopped) {
+      return;
     }
+    hadError = true;
+    if (mapped === 'aborted' && !started && !userStopped) {
+      handlers.onError?.('start-failed');
+      return;
+    }
+    handlers.onError?.(mapped);
   };
 
-  return {
+  const controller: RecognizerController = {
     start: () => {
+      stopSpeaking();
+      if (activeRecognizer && activeRecognizer !== controller) {
+        activeRecognizer.abort();
+      }
+      activeRecognizer = controller;
+
+      started = false;
       delivered = false;
+      hadError = false;
+      userStopped = false;
+      lastInterim = '';
+      clearWatchdog();
+
+      startTimer = setTimeout(() => {
+        if (!started && !hadError && !userStopped) {
+          hadError = true;
+          try {
+            rec.abort();
+          } catch {
+            // ignore
+          }
+          if (activeRecognizer === controller) activeRecognizer = null;
+          handlers.onError?.('start-failed');
+        }
+      }, 2500);
+
       try {
         rec.start();
       } catch {
+        clearWatchdog();
+        if (activeRecognizer === controller) activeRecognizer = null;
+        hadError = true;
         handlers.onError?.('start-failed');
       }
     },
     stop: () => {
+      userStopped = true;
+      clearWatchdog();
       try {
         rec.stop();
       } catch {
@@ -323,6 +434,9 @@ export function createChineseRecognizer(handlers: {
       }
     },
     abort: () => {
+      userStopped = true;
+      clearWatchdog();
+      if (activeRecognizer === controller) activeRecognizer = null;
       try {
         rec.abort();
       } catch {
@@ -330,4 +444,19 @@ export function createChineseRecognizer(handlers: {
       }
     },
   };
+
+  rec.onend = () => {
+    clearWatchdog();
+    if (activeRecognizer === controller) activeRecognizer = null;
+    if (!delivered && lastInterim.trim().length > 0) {
+      delivered = true;
+      handlers.onResult([lastInterim.trim()]);
+    } else if (!started && !hadError && !delivered && !userStopped) {
+      hadError = true;
+      handlers.onError?.('start-failed');
+    }
+    handlers.onEnd?.();
+  };
+
+  return controller;
 }
