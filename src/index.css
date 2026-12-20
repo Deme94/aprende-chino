@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --color-cinnabar: #C83E37;
+  --color-cinnabar-dark: #9F2E28;
+  --color-jade: #1F7A63;
+  --color-gold: #D4942A;
+  --color-paper: #FAF8F4;
+  --color-ink: #1E242B;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  background-color: #FAF8F4;
+  color: #1E242B;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hanzi-font {
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out forwards;
+}
+
+@keyframes pulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(200, 62, 55, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(200, 62, 55, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(200, 62, 55, 0);
+  }
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 1.4s infinite;
+}
+
+.flashcard-perspective {
+  perspective: 1200px;
+}
+
+.flashcard-inner {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+.flashcard-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-back {
+  transform: rotateY(180deg);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 米字格 (Mi-zi-ge) practice grid for Hanzi writing */
+.hanzi-grid {
+  background-color: #FFFDF9;
+  background-image:
+    linear-gradient(to right, rgba(200, 62, 55, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(200, 62, 55, 0.22) 1px, transparent 1px),
+    linear-gradient(45deg, transparent calc(50% - 0.5px), rgba(200, 62, 55, 0.14) 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(-45deg, transparent calc(50% - 0.5px), rgba(200, 62, 55, 0.14) 50%, transparent calc(50% + 0.5px));
+  background-size: 50% 50%, 50% 50%, 100% 100%, 100% 100%;
+  background-position: right center, center bottom, center, center;
+  background-repeat: no-repeat;
+}
