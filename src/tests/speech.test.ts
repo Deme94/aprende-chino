@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createChineseRecognizer,
-  isCloudSttFallbackError,
   normalizeAudioKey,
   rankChineseVoices,
-  resetCloudSttAvailability,
   type RecognitionErrorCode,
 } from '../utils/speech';
 
@@ -16,6 +14,7 @@ class MockSpeechRecognition {
   maxAlternatives = 1;
   onstart: (() => void) | null = null;
   onaudiostart: (() => void) | null = null;
+  onspeechstart: (() => void) | null = null;
   onresult: ((ev: unknown) => void) | null = null;
   onerror: ((ev: { error: string }) => void) | null = null;
   onend: (() => void) | null = null;
@@ -46,8 +45,8 @@ const originalWindow = g.window;
 describe('Chinese speech helpers', () => {
   beforeEach(() => {
     MockSpeechRecognition.instances = [];
-    resetCloudSttAvailability();
     g.window = {
+      isSecureContext: true,
       SpeechRecognition: MockSpeechRecognition,
     };
   });
@@ -136,13 +135,20 @@ describe('Chinese speech helpers', () => {
     expect(results).toEqual([['你好']]);
   });
 
-  it('classifies cloud STT fallback errors accurately', () => {
-    expect(isCloudSttFallbackError('network')).toBe(true);
-    expect(isCloudSttFallbackError('service-not-allowed')).toBe(true);
-    expect(isCloudSttFallbackError('start-failed')).toBe(true);
-    expect(isCloudSttFallbackError('unsupported')).toBe(true);
-    expect(isCloudSttFallbackError('language-not-supported')).toBe(true);
-    expect(isCloudSttFallbackError('not-allowed')).toBe(false);
-    expect(isCloudSttFallbackError('no-speech')).toBe(false);
+  it('reports insecure-context when page is not served over HTTPS', () => {
+    g.window = {
+      isSecureContext: false,
+      SpeechRecognition: MockSpeechRecognition,
+    };
+    const errors: RecognitionErrorCode[] = [];
+    const r = createChineseRecognizer({
+      onResult: () => {},
+      onError: (code) => errors.push(code),
+    });
+
+    r.start();
+
+    expect(errors).toEqual(['insecure-context']);
+    expect(MockSpeechRecognition.instances[0].started).toBe(0);
   });
 });
