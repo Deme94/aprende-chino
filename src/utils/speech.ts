@@ -156,7 +156,10 @@ export function stopSpeaking(): void {
   }
   if (isBrowserSpeechSupported()) {
     try {
-      window.speechSynthesis.cancel();
+      const synth = window.speechSynthesis;
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+      }
     } catch {
       // ignore
     }
@@ -250,6 +253,11 @@ export function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null 
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 }
 
+export function isIosNonSafariBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /CriOS|FxiOS|EdgiOS|OPiOS/i.test(navigator.userAgent);
+}
+
 export function isSpeechRecognitionSupported(): boolean {
   return getSpeechRecognitionCtor() !== null;
 }
@@ -328,7 +336,7 @@ export function createChineseRecognizer(handlers: {
   rec.lang = 'zh-CN';
   rec.continuous = false;
   rec.interimResults = true;
-  rec.maxAlternatives = 4;
+  rec.maxAlternatives = 1;
 
   let started = false;
   let delivered = false;

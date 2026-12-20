@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, Square, RotateCcw, CheckCircle2, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import {
   createChineseRecognizer,
+  isIosNonSafariBrowser,
   isSpeechRecognitionSupported,
   requestMicrophonePermission,
   type RecognitionErrorCode,
@@ -40,7 +41,8 @@ export function SpeakingWidget({
   const scriptMode: ScriptDisplayMode =
     state.settings.scriptMode ?? (state.settings.showPinyin ? 'both' : 'hanzi');
 
-  const supported = isSpeechRecognitionSupported();
+  const iosNonSafari = isIosNonSafariBrowser();
+  const supported = !iosNonSafari && isSpeechRecognitionSupported();
   const [phase, setPhase] = useState<MicPhase>('idle');
   const [interim, setInterim] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -214,9 +216,13 @@ export function SpeakingWidget({
             )}
           </button>
         ) : (
-          <div className="inline-flex items-center gap-2 rounded-xl bg-[#F3EEE5] px-4 py-2 text-xs text-[#5B6470]">
+          <div className="inline-flex items-center gap-2 rounded-xl bg-[#FDF5E6] border border-[#F2E0BC] px-4 py-2 text-xs text-[#7D5310]">
             <AlertCircle size={14} className="shrink-0 text-[#D4942A]" />
-            <span>Usa Chrome o Safari para evaluación automática con micrófono.</span>
+            <span>
+              {iosNonSafari
+                ? 'En iPhone, Apple bloquea el reconocimiento de voz dentro de Chrome aunque des permiso al micrófono. Abre esta web en Safari.'
+                : 'Usa Chrome o Safari para evaluación automática con micrófono.'}
+            </span>
           </div>
         )}
 
@@ -268,7 +274,14 @@ export function SpeakingWidget({
         <div className="mt-3 space-y-2 rounded-xl bg-[#FCECE9] px-3.5 py-3 text-xs text-[#9F2E28]">
           <div className="flex items-start gap-2">
             <AlertCircle size={14} className="mt-0.5 shrink-0" />
-            <span>{errorMsg}</span>
+            <span>
+              {errorMsg}
+              {errorCode ? (
+                <code className="ml-1.5 rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold">
+                  [{errorCode}]
+                </code>
+              ) : null}
+            </span>
           </div>
           {errorCode && PERM_RETRY_CODES.has(errorCode) && (
             <div className="space-y-1.5 pl-5">
