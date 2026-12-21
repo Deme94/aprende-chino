@@ -7,6 +7,9 @@ import {
   isLessonMastered,
   recordGameScore,
   recordLessonRoundCompletion,
+  resetDailyTask,
+  resetTodayPlan,
+  setDailyFocusLesson,
   STORAGE_KEY,
   validateProgress,
 } from '../store/progressStore';
@@ -49,6 +52,37 @@ describe('NihaoES progressStore', () => {
     expect(s.dailyActivityByDate?.['2026-12-20']?.review).toBe(2);
     expect(s.dailyActivityByDate?.['2026-12-20']?.listening).toBe(0);
     expect(s.dailyActivityByDate?.['2026-12-20']?.writing).toBe(0);
+  });
+
+  it('keeps completedLessons, xp, streak, and srsCards intact across daily plan manual controls', () => {
+    const todayNoon = new Date(2026, 11, 20, 12, 0, 0).getTime();
+    let s = recordLessonRoundCompletion(createInitialProgress(), 'hsk0-u1-l1', 1, 90, 45, todayNoon, '2026-12-20');
+    const savedCompleted = s.completedLessons;
+    const savedXp = s.xp;
+    const savedStreak = s.streak;
+    const savedSrs = s.srsCards;
+
+    s = setDailyFocusLesson(s, 'hsk0-u1-l2', '2026-12-20');
+    expect(s.dailyActivityByDate?.['2026-12-20']?.focusLessonId).toBe('hsk0-u1-l2');
+    expect(s.dailyActivityByDate?.['2026-12-20']?.lesson).toBe(0);
+    expect(s.completedLessons).toBe(savedCompleted);
+    expect(s.xp).toBe(savedXp);
+    expect(s.streak).toBe(savedStreak);
+    expect(s.srsCards).toBe(savedSrs);
+
+    s = setDailyFocusLesson(s, 'hsk0-u1-l1', '2026-12-20');
+    expect(s.dailyActivityByDate?.['2026-12-20']?.lesson).toBe(1);
+
+    s = resetDailyTask(s, 'lesson', '2026-12-20');
+    expect(s.dailyActivityByDate?.['2026-12-20']?.lesson).toBe(0);
+    expect(s.completedLessons).toBe(savedCompleted);
+
+    s = resetTodayPlan(s, '2026-12-20');
+    expect(s.dailyActivityByDate?.['2026-12-20']).toBeUndefined();
+    expect(s.completedLessons).toBe(savedCompleted);
+    expect(s.xp).toBe(savedXp);
+    expect(s.streak).toBe(savedStreak);
+    expect(s.srsCards).toBe(savedSrs);
   });
 
   it('exports and imports JSON safely', () => {

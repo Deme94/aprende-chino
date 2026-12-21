@@ -25,15 +25,19 @@ import {
   recordLessonRoundCompletion,
   recordMistake,
   recordSkillExamResult,
+  resetDailyTask,
+  resetTodayPlan,
   resolveMistake,
   saveProgress,
   saveTutorSession,
+  setDailyFocusLesson,
   toggleSkipDailyTask,
   toggleStarVocab,
   updateSettings,
   upsertSrsCardsFromLesson,
 } from '../store/progressStore';
 import { isCardDue, type SrsQuality } from '../utils/srs';
+import { clearDailyResume } from '../utils/sessionDraft';
 
 interface ProgressContextValue {
   state: ProgressState;
@@ -67,6 +71,9 @@ interface ProgressContextValue {
   }) => number;
   logSkillActivity: (skill: DailySkillKey, amount?: number) => void;
   toggleSkipTask: (skill: DailySkillKey) => void;
+  setDailyFocus: (lessonId: string) => void;
+  clearDailyTask: (skill: DailySkillKey) => void;
+  resetToday: () => void;
   claimDailyBonus: () => void;
   saveTutorValidation: (record: {
     unitId: string;
@@ -171,6 +178,21 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => toggleSkipDailyTask(prev, skill));
   }, []);
 
+  const setDailyFocus = useCallback((lessonId: string) => {
+    clearDailyResume();
+    setState((prev) => setDailyFocusLesson(prev, lessonId));
+  }, []);
+
+  const clearDailyTask = useCallback((skill: DailySkillKey) => {
+    clearDailyResume();
+    setState((prev) => resetDailyTask(prev, skill));
+  }, []);
+
+  const resetToday = useCallback(() => {
+    clearDailyResume();
+    setState((prev) => resetTodayPlan(prev));
+  }, []);
+
   const claimDailyBonus = useCallback(() => {
     setState((prev) => claimDailyPlanBonus(prev));
   }, []);
@@ -231,6 +253,9 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       submitSkillExam,
       logSkillActivity,
       toggleSkipTask,
+      setDailyFocus,
+      clearDailyTask,
+      resetToday,
       claimDailyBonus,
       saveTutorValidation,
       patchSettings,
@@ -255,6 +280,9 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       submitSkillExam,
       logSkillActivity,
       toggleSkipTask,
+      setDailyFocus,
+      clearDailyTask,
+      resetToday,
       claimDailyBonus,
       saveTutorValidation,
       patchSettings,

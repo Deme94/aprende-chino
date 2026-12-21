@@ -39,11 +39,21 @@ export function HomePage() {
     patchSettings,
     claimDailyBonus,
     toggleSkipTask,
+    setDailyFocus,
+    clearDailyTask,
+    resetToday,
   } = useProgress();
   const [selectedCourseId, setSelectedCourseId] = useState<string>(COURSES[0].id);
 
   const dailyPlan = useMemo(() => buildDailyPlan(state), [state]);
-  const resumeTarget = useMemo(() => getLatestResumeTarget(), [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rawResumeTarget = useMemo(() => getLatestResumeTarget(), [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resumeTarget = useMemo(() => {
+    if (!rawResumeTarget) return null;
+    if (rawResumeTarget.kind !== 'daily') return rawResumeTarget;
+    return dailyPlan.tasks.some((t) => t.to === rawResumeTarget.route && !t.completed && !t.skipped)
+      ? rawResumeTarget
+      : null;
+  }, [rawResumeTarget, dailyPlan.tasks]);
 
   const nextLesson = useMemo(() => {
     return ALL_LESSONS.find((l) => !isLessonMastered(state.completedLessons[l.id])) ?? ALL_LESSONS[0];
@@ -167,9 +177,30 @@ export function HomePage() {
               <h2 className="text-lg sm:text-xl font-extrabold text-[#1E242B]">
                 Plan de Hoy ({dailyPlan.currentLevel}) <span className="hanzi-font text-sm text-[#5B6470]">· 今日学习路线</span>
               </h2>
-              <span className="rounded-full bg-[#FCECE9] px-2.5 py-0.5 text-[11px] font-extrabold text-[#9F2E28]">
-                📍 Tema de hoy: {dailyPlan.nextLessonTitleEs}
-              </span>
+              <label className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#FCECE9] px-2.5 py-0.5 text-[11px] font-extrabold text-[#9F2E28]">
+                <span className="shrink-0">📍 Tema de hoy:</span>
+                <select
+                  aria-label="Cambiar tema del Plan de Hoy"
+                  value={dailyPlan.nextLessonId}
+                  onChange={(e) => setDailyFocus(e.target.value)}
+                  className="max-w-[200px] sm:max-w-[260px] truncate bg-transparent text-[11px] font-extrabold text-[#9F2E28] focus:outline-none cursor-pointer"
+                >
+                  {COURSES.map((c) => (
+                    <optgroup key={c.id} label={`${c.level} · ${c.titleEs}`}>
+                      {c.units.flatMap((u) =>
+                        u.lessons.map((l) => {
+                          const done = isLessonMastered(state.completedLessons[l.id]);
+                          return (
+                            <option key={l.id} value={l.id} className="text-[#1E242B]">
+                              {`${done ? '✓ ' : ''}${u.order}.${l.order} ${l.titleEs}`}
+                            </option>
+                          );
+                        })
+                      )}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
             </div>
             <p className="text-xs text-[#5B6470]">
               Todo va guiado paso a paso y se guarda solo. La práctica con profesora china y cualquier tarea se pueden saltar libremente.
@@ -271,7 +302,20 @@ export function HomePage() {
                 ? `Hechas ${dailyPlan.completedCount} · Saltadas ${dailyPlan.skippedCount} / ${dailyPlan.totalCount}`
                 : `Progreso de hoy: ${dailyPlan.completedCount} / ${dailyPlan.totalCount} retos`}
             </span>
-            <span className="text-[#1F7A63]">{dailyPlan.percent}%</span>
+            <div className="flex items-center gap-2">
+              {dailyPlan.resolvedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetToday}
+                  title="Reinicia solo las casillas de hoy y sincroniza con el temario (no borra lecciones ni XP)"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E8E1D5] bg-[#FAF8F4] px-2.5 py-0.5 text-[11px] font-semibold text-[#737C88] hover:border-[#C83E37]/40 hover:text-[#1E242B] cursor-pointer"
+                >
+                  <RotateCcw size={11} />
+                  <span>Reiniciar hoy</span>
+                </button>
+              )}
+              <span className="text-[#1F7A63]">{dailyPlan.percent}%</span>
+            </div>
           </div>
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F3EEE5]">
             <div
@@ -325,8 +369,18 @@ export function HomePage() {
                 </div>
               </Link>
 
-              {!task.completed && (
-                <div className="flex justify-end border-t border-black/5 pt-2">
+              <div className="flex justify-end border-t border-black/5 pt-2">
+                {task.completed ? (
+                  <button
+                    type="button"
+                    onClick={() => clearDailyTask(task.id)}
+                    title="Quita solo el check de hoy (no borra tu progreso del temario)"
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[#737C88] hover:bg-white hover:text-[#1E242B] cursor-pointer"
+                  >
+                    <RotateCcw size={11} />
+                    <span>Desmarcar</span>
+                  </button>
+                ) : (
                   <button
                     type="button"
                     onClick={() => toggleSkipTask(task.id)}
@@ -344,8 +398,8 @@ export function HomePage() {
                       </>
                     )}
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           ))}
         </div>

@@ -28,6 +28,7 @@ import { SpeakingWidget } from '../components/SpeakingWidget';
 import { speakChinese, stopSpeaking } from '../utils/speech';
 import { buildLessonRound } from '../utils/exerciseGenerator';
 import { buildDailyPlan } from '../utils/dailyPlan';
+import { isLessonMastered } from '../store/progressStore';
 import { loadDraftStore } from '../utils/sessionDraft';
 
 type LessonTab = 'vocab' | 'grammar' | 'dialogue' | 'exercises' | 'speaking';
@@ -75,7 +76,7 @@ export function LessonPage() {
           d.key.startsWith(`${lesson.id}-r${initialRound}::`)
         )
       : false;
-    const isCompleted = lesson ? Boolean(state.completedLessons[lesson.id]) : false;
+    const isCompleted = lesson ? isLessonMastered(state.completedLessons[lesson.id]) : false;
 
     if (tabParam) {
       setTab(tabParam);

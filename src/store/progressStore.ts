@@ -241,6 +241,79 @@ export function toggleSkipDailyTask(
   };
 }
 
+export function setDailyFocusLesson(
+  state: ProgressState,
+  lessonId: string,
+  today = getTodayKey()
+): ProgressState {
+  const map = state.dailyActivityByDate ?? {};
+  const existing = map[today] ?? createEmptyDailyActivity();
+  const prog = state.completedLessons[lessonId];
+  const completedToday = Boolean(
+    prog && typeof prog.completedAt === 'number' && getTodayKey(new Date(prog.completedAt)) === today
+  );
+  const nextLessonCount =
+    existing.focusLessonId === lessonId
+      ? (existing.lesson ?? 0)
+      : completedToday
+        ? Math.max(existing.lesson ?? 0, 1)
+        : 0;
+  const currentSkipped = existing.skippedTasks ?? [];
+  const nextSkipped =
+    nextLessonCount > 0 ? currentSkipped.filter((k) => k !== 'lesson') : currentSkipped;
+
+  return {
+    ...state,
+    dailyActivityByDate: {
+      ...map,
+      [today]: {
+        ...createEmptyDailyActivity(),
+        ...existing,
+        focusLessonId: lessonId,
+        lesson: nextLessonCount,
+        skippedTasks: nextSkipped,
+      },
+    },
+  };
+}
+
+export function resetDailyTask(
+  state: ProgressState,
+  skill: DailySkillKey,
+  today = getTodayKey()
+): ProgressState {
+  const map = state.dailyActivityByDate;
+  if (!map?.[today]) return state;
+  const existing = map[today];
+  const nextSkipped = (existing.skippedTasks ?? []).filter((k) => k !== skill);
+  return {
+    ...state,
+    dailyActivityByDate: {
+      ...map,
+      [today]: {
+        ...createEmptyDailyActivity(),
+        ...existing,
+        [skill]: 0,
+        skippedTasks: nextSkipped,
+      },
+    },
+  };
+}
+
+export function resetTodayPlan(
+  state: ProgressState,
+  today = getTodayKey()
+): ProgressState {
+  const map = state.dailyActivityByDate;
+  if (!map?.[today]) return state;
+  const nextMap = { ...map };
+  delete nextMap[today];
+  return {
+    ...state,
+    dailyActivityByDate: nextMap,
+  };
+}
+
 export function claimDailyPlanBonus(
   state: ProgressState,
   today = getTodayKey()

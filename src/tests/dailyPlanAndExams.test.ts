@@ -12,6 +12,9 @@ import {
   logDailyActivity,
   recordLessonRoundCompletion,
   recordSkillExamResult,
+  resetDailyTask,
+  resetTodayPlan,
+  setDailyFocusLesson,
   toggleSkipDailyTask,
   updateSettings,
 } from '../store/progressStore';
@@ -70,14 +73,106 @@ describe('Chinese daily plan and 32 skill exams', () => {
     expect(sameDay.tasks.find((t) => t.id === 'speaking')?.to).toBe('/lesson/hsk0-u1-l2?tab=speaking&daily=1');
     expect(sameDay.tasks.find((t) => t.id === 'reading')?.to).toBe('/lesson/hsk0-u1-l2?tab=dialogue&daily=1');
 
-    // Next day cleanly advances to Lesson 3 (Números) and unlocks skill exams
+    // Next day cleanly advances to Lesson 3 (Números): listening unlocks clst-0-1,
+    // while speaking & reading stay anchored to Lesson 3 instead of jumping to Unit 4 exams
     const nextDay = buildDailyPlan(s, TOMORROW);
     expect(nextDay.nextLessonId).toBe('hsk0-u2-l1');
     expect(nextDay.tasks.find((t) => t.id === 'listening')?.to).toContain('exam=clst-0-1');
+    expect(nextDay.tasks.find((t) => t.id === 'speaking')?.to).toBe('/lesson/hsk0-u2-l1?tab=speaking&daily=1');
+    expect(nextDay.tasks.find((t) => t.id === 'reading')?.to).toBe('/lesson/hsk0-u2-l1?tab=dialogue&daily=1');
 
     s = recordSkillExamResult(s, { examId: 'clst-0-1', skill: 'listening', level: 'HSK0', score: 100, passed: true }, 40, 3000, TOMORROW);
     const afterExam = buildDailyPlan(s, TOMORROW);
     expect(afterExam.tasks.find((t) => t.id === 'listening')?.to).toContain('exam=clst-0-2');
+  });
+
+  it('unlocks level-wide speaking and reading exams starting in Unit 4 (index >= 6)', () => {
+    let s = updateSettings(createInitialProgress(), { dailyMinutes: 45, includeWriting: false });
+    const earlierIds = ['hsk0-u1-l1', 'hsk0-u1-l2', 'hsk0-u2-l1', 'hsk0-u2-l2', 'hsk0-u3-l1', 'hsk0-u3-l2'];
+    earlierIds.forEach((id, i) => {
+      s = recordLessonRoundCompletion(s, id, 1, 90, 40, new Date(2026, 11, 10 + i, 12, 0, 0).getTime(), `2026-12-${10 + i}`);
+    });
+
+    const unit4Day = buildDailyPlan(s, TODAY);
+    expect(unit4Day.nextLessonId).toBe('hsk0-u4-l1');
+    expect(unit4Day.tasks.find((t) => t.id === 'speaking')?.to).toContain('exam=cspk-0-1');
+    expect(unit4Day.tasks.find((t) => t.id === 'reading')?.to).toContain('exam=crdg-0-1');
+  });
+
+  it('auto-infers today focusLessonId for pre-fix localStorage records without jumping ahead', () => {
+    let s = updateSettings(createInitialProgress(), { dailyMinutes: 45, includeWriting: false });
+    s = {
+      ...s,
+      completedLessons: {
+        'hsk0-u1-l1': {
+          lessonId: 'hsk0-u1-l1',
+          completedAt: new Date(2026, 11, 19, 12, 0, 0).getTime(),
+          bestScore: 95,
+          attempts: 1,
+          roundsCompleted: [1],
+          masteryLevel: 1,
+        },
+        'hsk0-u1-l2': {
+          lessonId: 'hsk0-u1-l2',
+          completedAt: new Date(2026, 11, 20, 12, 0, 0).getTime(),
+          bestScore: 90,
+          attempts: 1,
+          roundsCompleted: [1],
+          masteryLevel: 1,
+        },
+      },
+      dailyActivityByDate: {
+        [TODAY]: {
+          lesson: 1,
+          listening: 1,
+          speaking: 0,
+          writing: 0,
+          reading: 0,
+          review: 1,
+          practice: 0,
+        },
+      },
+    };
+
+    const plan = buildDailyPlan(s, TODAY);
+    expect(plan.nextLessonId).toBe('hsk0-u1-l2');
+    expect(plan.tasks.find((t) => t.id === 'speaking')?.to).toBe('/lesson/hsk0-u1-l2?tab=speaking&daily=1');
+    expect(plan.tasks.find((t) => t.id === 'reading')?.to).toBe('/lesson/hsk0-u1-l2?tab=dialogue&daily=1');
+  });
+
+  it('supports manual focus switch, task uncheck, and today reset without touching syllabus progress', () => {
+    const todayNoon = new Date(2026, 11, 20, 12, 0, 0).getTime();
+    let s = updateSettings(createInitialProgress(), { dailyMinutes: 45, includeWriting: false });
+    s = recordLessonRoundCompletion(s, 'hsk0-u1-l2', 1, 90, 40, todayNoon, TODAY);
+    s = logDailyActivity(s, 'listening', 1, TODAY);
+
+    const beforeCompleted = s.completedLessons;
+    const beforeXp = s.xp;
+    const beforeStreak = s.streak;
+    const beforeSrs = s.srsCards;
+
+    // Switching to an uncompleted lesson clears today's lesson checkmark
+    s = setDailyFocusLesson(s, 'hsk0-u2-l1', TODAY);
+    expect(buildDailyPlan(s, TODAY).nextLessonId).toBe('hsk0-u2-l1');
+    expect(buildDailyPlan(s, TODAY).tasks.find((t) => t.id === 'lesson')?.completed).toBe(false);
+
+    // Switching back to the lesson completed today restores today's lesson checkmark
+    s = setDailyFocusLesson(s, 'hsk0-u1-l2', TODAY);
+    expect(buildDailyPlan(s, TODAY).nextLessonId).toBe('hsk0-u1-l2');
+    expect(buildDailyPlan(s, TODAY).tasks.find((t) => t.id === 'lesson')?.completed).toBe(true);
+
+    // Unchecking a single task only clears that daily checkbox
+    s = resetDailyTask(s, 'listening', TODAY);
+    expect(buildDailyPlan(s, TODAY).tasks.find((t) => t.id === 'listening')?.completed).toBe(false);
+    expect(buildDailyPlan(s, TODAY).tasks.find((t) => t.id === 'lesson')?.completed).toBe(true);
+
+    // Resetting today clears daily checklist while keeping syllabus progress untouched
+    s = resetTodayPlan(s, TODAY);
+    expect(s.dailyActivityByDate?.[TODAY]).toBeUndefined();
+    expect(s.completedLessons).toBe(beforeCompleted);
+    expect(s.xp).toBe(beforeXp);
+    expect(s.streak).toBe(beforeStreak);
+    expect(s.srsCards).toBe(beforeSrs);
   });
 
   it('handles skip/unskip and prevents 100%-skip bonus abuse', () => {

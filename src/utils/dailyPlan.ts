@@ -59,6 +59,37 @@ export function pickNextSkillExam<T extends { id: string; level: HskLevel; title
   return pool[Math.abs(getDayIndex(today)) % pool.length];
 }
 
+function inferTodayFocusLesson(state: ProgressState, today: string) {
+  let latestToday: (typeof ALL_LESSONS)[number] | undefined;
+  let latestTodayTs = -Infinity;
+
+  for (const lesson of ALL_LESSONS) {
+    const prog = state.completedLessons[lesson.id];
+    if (prog && typeof prog.completedAt === 'number' && getTodayKey(new Date(prog.completedAt)) === today) {
+      if (prog.completedAt >= latestTodayTs) {
+        latestTodayTs = prog.completedAt;
+        latestToday = lesson;
+      }
+    }
+  }
+  if (latestToday) return latestToday;
+
+  if ((state.dailyActivityByDate?.[today]?.lesson ?? 0) > 0) {
+    let latestAny: (typeof ALL_LESSONS)[number] | undefined;
+    let latestAnyTs = -Infinity;
+    for (const lesson of ALL_LESSONS) {
+      const prog = state.completedLessons[lesson.id];
+      if (prog && typeof prog.completedAt === 'number' && prog.completedAt >= latestAnyTs) {
+        latestAnyTs = prog.completedAt;
+        latestAny = lesson;
+      }
+    }
+    return latestAny;
+  }
+
+  return undefined;
+}
+
 export function buildDailyPlan(state: ProgressState, today = getTodayKey()): DailyPlanSummary {
   const minutes: 15 | 30 | 45 =
     state.settings.dailyMinutes === 15 ||
@@ -72,10 +103,19 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
     ALL_LESSONS[ALL_LESSONS.length - 1];
 
   const activity = state.dailyActivityByDate?.[today];
+  const hasTodayLessonFlow = Boolean(
+    activity &&
+      ((activity.lesson ?? 0) > 0 ||
+        (activity.speaking ?? 0) > 0 ||
+        (activity.reading ?? 0) > 0 ||
+        (activity.listening ?? 0) > 0)
+  );
   const planLesson =
     (activity?.focusLessonId
       ? ALL_LESSONS.find((l) => l.id === activity.focusLessonId)
-      : undefined) ?? nextUnmasteredLesson;
+      : undefined) ??
+    (hasTodayLessonFlow ? inferTodayFocusLesson(state, today) : undefined) ??
+    nextUnmasteredLesson;
 
   const completedRounds = state.completedLessons[planLesson.id]?.roundsCompleted ?? [];
   const nextLessonRound: 1 | 2 | 3 =
@@ -85,8 +125,10 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
   const includeWriting = state.settings.includeWriting === true;
   const levelLessons = ALL_LESSONS.filter((l) => l.level === currentLevel);
   const planLessonIndexInLevel = levelLessons.findIndex((l) => l.id === planLesson.id);
-  const isEarlyBeginner =
+  const isEarlyListening =
     currentLevel === 'HSK0' && planLessonIndexInLevel >= 0 && planLessonIndexInLevel < 2;
+  const useLessonAnchoredSpeakingAndReading =
+    planLessonIndexInLevel >= 0 && planLessonIndexInLevel < 6;
 
   const skippedSet = new Set<DailySkillKey>(activity?.skippedTasks ?? []);
   const dueCount = Object.values(state.srsCards).filter((c) => isCardDue(c)).length;
@@ -123,7 +165,7 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
       color: '#C83E37',
       bg: '#FCECE9',
     },
-    listening: isEarlyBeginner
+    listening: isEarlyListening
       ? {
           id: 'listening',
           titleEs: 'Oído y 4 Tonos (HSK0)',
@@ -150,7 +192,7 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
           color: '#3B527B',
           bg: '#EBF0F7',
         },
-    speaking: isEarlyBeginner
+    speaking: useLessonAnchoredSpeakingAndReading
       ? {
           id: 'speaking',
           titleEs: 'Speaking de tu lección',
@@ -203,10 +245,10 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
       color: '#7C4D8B',
       bg: '#F4EEF7',
     },
-    reading: isEarlyBeginner
+    reading: useLessonAnchoredSpeakingAndReading
       ? {
           id: 'reading',
-          titleEs: 'Lectura guiada (HSK0)',
+          titleEs: `Lectura guiada (${currentLevel})`,
           shortLabelEs: 'Reading',
           subtitleEs: `Diálogo con audio de: ${planLesson.titleEs}`,
           minutes: 6,
