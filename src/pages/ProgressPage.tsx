@@ -390,10 +390,21 @@ export function ProgressPage() {
             <span>Plan de Hoy</span>
           </div>
           <p className="text-2xl font-extrabold text-[#1E242B]">
-            {dailyPlan.completedCount} <span className="text-sm font-semibold text-[#737C88]">/ {dailyPlan.totalCount}</span>
+            {dailyPlan.closedForToday ? (
+              <span className="text-[#1F7A63]">
+                {`${dailyPlan.completedSessionsTotal} sesión${dailyPlan.completedSessionsTotal === 1 ? '' : 'es'} ✓`}
+              </span>
+            ) : (
+              <>
+                {dailyPlan.completedCount}{' '}
+                <span className="text-sm font-semibold text-[#737C88]">/ {dailyPlan.totalCount}</span>
+              </>
+            )}
           </p>
           <p className="text-[11px] font-bold text-[#9F2E28] truncate">
-            📍 {dailyPlan.nextLessonTitleEs}
+            {dailyPlan.isExtraSession && dailyPlan.sessionsCompletedToday > 0
+              ? `📍 ${dailyPlan.nextLessonTitleEs} · ${dailyPlan.sessionsCompletedToday} hecha${dailyPlan.sessionsCompletedToday === 1 ? '' : 's'} hoy`
+              : `📍 ${dailyPlan.nextLessonTitleEs}`}
           </p>
         </div>
 

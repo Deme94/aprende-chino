@@ -346,6 +346,8 @@ export interface DailyActivityRecord {
   focusLessonId?: string;
   bonusClaimed?: boolean;
   skippedTasks?: DailySkillKey[];
+  sessionsCompletedToday?: number;
+  closedForToday?: boolean;
 }
 
 export type SkillExamSkill = 'listening' | 'speaking' | 'writing' | 'reading';

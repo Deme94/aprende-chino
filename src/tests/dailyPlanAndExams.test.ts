@@ -8,6 +8,7 @@ import {
 } from '../data/skillExams';
 import {
   claimDailyPlanBonus,
+  closeExtraDailySession,
   createInitialProgress,
   logDailyActivity,
   recordLessonRoundCompletion,
@@ -15,6 +16,7 @@ import {
   resetDailyTask,
   resetTodayPlan,
   setDailyFocusLesson,
+  startExtraDailySession,
   toggleSkipDailyTask,
   updateSettings,
 } from '../store/progressStore';
@@ -191,5 +193,62 @@ describe('Chinese daily plan and 32 skill exams', () => {
     const xpAfterFirst = s.xp;
     s = claimDailyPlanBonus(s, TODAY);
     expect(s.xp).toBe(xpAfterFirst);
+  });
+
+  it('supports extra daily sessions, auto-claims pending bonus, and closes cleanly without double-counting', () => {
+    const todayNoon = new Date(2026, 11, 20, 12, 0, 0).getTime();
+    let s = updateSettings(createInitialProgress(), { dailyMinutes: 15 });
+    s = recordLessonRoundCompletion(s, 'hsk0-u1-l1', 1, 90, 40, todayNoon, TODAY);
+    s = logDailyActivity(s, 'listening', 1, TODAY);
+    s = logDailyActivity(s, 'speaking', 1, TODAY);
+
+    const p1 = buildDailyPlan(s, TODAY);
+    expect(p1.allDone).toBe(true);
+    expect(p1.sessionBonusXp).toBe(60);
+    expect(p1.completedSessionsTotal).toBe(1);
+    const xpBeforeExtra = s.xp;
+
+    // Start Session #2 (30 min) without claiming Session #1 bonus first -> auto-claims +60 XP
+    s = startExtraDailySession(s, 30, TODAY);
+    expect(s.xp).toBe(xpBeforeExtra + 60);
+    const p2 = buildDailyPlan(s, TODAY);
+    expect(p2.sessionsCompletedToday).toBe(1);
+    expect(p2.isExtraSession).toBe(true);
+    expect(p2.sessionNumber).toBe(2);
+    expect(p2.sessionBonusXp).toBe(40);
+    expect(p2.minutes).toBe(30);
+    expect(p2.completedCount).toBe(0);
+    expect(p2.nextLessonId).toBe('hsk0-u1-l2');
+
+    // Close extra session early -> clean completed state, nothing pending
+    s = closeExtraDailySession(s, TODAY);
+    const closed = buildDailyPlan(s, TODAY);
+    expect(closed.closedForToday).toBe(true);
+    expect(closed.allDone).toBe(true);
+    expect(closed.percent).toBe(100);
+    expect(closed.nextTask).toBeNull();
+    expect(closed.completedSessionsTotal).toBe(1);
+    const xpWhileClosed = s.xp;
+
+    // Restart extra session from closedForToday -> no double count, no duplicate bonus
+    s = startExtraDailySession(s, 15, TODAY);
+    expect(s.xp).toBe(xpWhileClosed);
+    const p2Restart = buildDailyPlan(s, TODAY);
+    expect(p2Restart.sessionsCompletedToday).toBe(1);
+    expect(p2Restart.minutes).toBe(15);
+    expect(p2Restart.isExtraSession).toBe(true);
+
+    // Complete Session #2 and claim +40 XP bonus once
+    s = recordLessonRoundCompletion(s, 'hsk0-u1-l2', 1, 90, 40, todayNoon + 1000, TODAY);
+    s = logDailyActivity(s, 'listening', 1, TODAY);
+    s = logDailyActivity(s, 'speaking', 1, TODAY);
+    const p2Done = buildDailyPlan(s, TODAY);
+    expect(p2Done.allDone).toBe(true);
+    expect(p2Done.completedSessionsTotal).toBe(2);
+    const xpBeforeSecondBonus = s.xp;
+    s = claimDailyPlanBonus(s, TODAY);
+    expect(s.xp).toBe(xpBeforeSecondBonus + 40);
+    s = claimDailyPlanBonus(s, TODAY);
+    expect(s.xp).toBe(xpBeforeSecondBonus + 40);
   });
 });

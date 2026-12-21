@@ -66,7 +66,7 @@ export function PracticePage() {
           isDailyMode && dailyPlan
             ? dailyPlan.nextTask && dailyPlan.nextTask.id !== 'practice'
               ? { label: `Siguiente reto: ${dailyPlan.nextTask.shortLabelEs}`, onClick: () => navigate(dailyPlan.nextTask!.to) }
-              : { label: dailyPlan.allDone ? '🎉 Ir a reclamar +60 XP' : 'Volver al plan', onClick: () => navigate('/') }
+              : { label: dailyPlan.allDone ? `🎉 Ir a reclamar +${dailyPlan.sessionBonusXp} XP` : 'Volver al plan', onClick: () => navigate('/') }
             : undefined
         }
         onComplete={(score) => {

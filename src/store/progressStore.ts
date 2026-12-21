@@ -326,6 +326,20 @@ export function resetTodayPlan(
 ): ProgressState {
   const map = state.dailyActivityByDate;
   if (!map?.[today]) return state;
+  const completedCount = map[today].sessionsCompletedToday ?? 0;
+  if (completedCount > 0) {
+    return {
+      ...state,
+      dailyActivityByDate: {
+        ...map,
+        [today]: {
+          ...createEmptyDailyActivity(),
+          sessionsCompletedToday: completedCount,
+          closedForToday: false,
+        },
+      },
+    };
+  }
   const nextMap = { ...map };
   delete nextMap[today];
   return {
@@ -341,7 +355,8 @@ export function claimDailyPlanBonus(
   const map = state.dailyActivityByDate ?? {};
   const existing = map[today] ?? createEmptyDailyActivity();
   if (existing.bonusClaimed) return state;
-  const withXp = addXp(state, 60, today);
+  const bonusXp = (existing.sessionsCompletedToday ?? 0) > 0 ? 40 : 60;
+  const withXp = addXp(state, bonusXp, today);
   const nextMap = withXp.dailyActivityByDate ?? {};
   const nextExisting = nextMap[today] ?? createEmptyDailyActivity();
   return {
@@ -351,6 +366,69 @@ export function claimDailyPlanBonus(
       [today]: {
         ...createEmptyDailyActivity(),
         ...nextExisting,
+        bonusClaimed: true,
+      },
+    },
+  };
+}
+
+export function startExtraDailySession(
+  state: ProgressState,
+  minutes: 15 | 30 | 45,
+  today = getTodayKey()
+): ProgressState {
+  const map = state.dailyActivityByDate ?? {};
+  const existing = map[today] ?? createEmptyDailyActivity();
+  const hasRealActivity =
+    (existing.lesson ?? 0) +
+      (existing.listening ?? 0) +
+      (existing.speaking ?? 0) +
+      (existing.writing ?? 0) +
+      (existing.reading ?? 0) +
+      (existing.review ?? 0) +
+      (existing.practice ?? 0) >
+    0;
+  const base =
+    !existing.closedForToday && !existing.bonusClaimed && hasRealActivity
+      ? claimDailyPlanBonus(state, today)
+      : state;
+  const baseMap = base.dailyActivityByDate ?? {};
+  const nextSessionsCompleted = existing.closedForToday
+    ? (existing.sessionsCompletedToday ?? 0)
+    : (existing.sessionsCompletedToday ?? 0) + 1;
+
+  return {
+    ...base,
+    settings: {
+      ...base.settings,
+      dailyMinutes: minutes,
+    },
+    dailyActivityByDate: {
+      ...baseMap,
+      [today]: {
+        ...createEmptyDailyActivity(),
+        sessionsCompletedToday: nextSessionsCompleted,
+        closedForToday: false,
+      },
+    },
+  };
+}
+
+export function closeExtraDailySession(
+  state: ProgressState,
+  today = getTodayKey()
+): ProgressState {
+  const map = state.dailyActivityByDate;
+  const existing = map?.[today];
+  if (!existing || (existing.sessionsCompletedToday ?? 0) <= 0) return state;
+  return {
+    ...state,
+    dailyActivityByDate: {
+      ...map,
+      [today]: {
+        ...createEmptyDailyActivity(),
+        ...existing,
+        closedForToday: true,
         bonusClaimed: true,
       },
     },

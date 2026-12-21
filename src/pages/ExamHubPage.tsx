@@ -71,7 +71,7 @@ function DailyAfterSubmitAction({ isDailyMode }: { isDailyMode: boolean }) {
         }}
         className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#D4942A] px-5 text-xs font-extrabold text-white cursor-pointer"
       >
-        <Gift size={14} /> Reclamar +60 XP
+        <Gift size={14} /> Reclamar +{plan.sessionBonusXp} XP
       </button>
     );
   }

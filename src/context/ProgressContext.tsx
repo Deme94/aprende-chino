@@ -14,6 +14,7 @@ import {
   applySrsReview,
   claimDailyPlanBonus,
   clearAllMistakes,
+  closeExtraDailySession,
   createInitialProgress,
   exportProgressJson,
   getDisplayStreak,
@@ -33,6 +34,7 @@ import {
   saveProgress,
   saveTutorSession,
   setDailyFocusLesson,
+  startExtraDailySession,
   toggleSkipDailyTask,
   toggleStarVocab,
   updateSettings,
@@ -78,6 +80,8 @@ interface ProgressContextValue {
   setDailyFocus: (lessonId: string) => void;
   clearDailyTask: (skill: DailySkillKey) => void;
   resetToday: () => void;
+  startExtraSession: (minutes: 15 | 30 | 45) => void;
+  closeExtraSession: () => void;
   claimDailyBonus: () => void;
   saveTutorValidation: (record: {
     unitId: string;
@@ -205,6 +209,16 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => resetTodayPlan(prev));
   }, []);
 
+  const startExtraSession = useCallback((minutes: 15 | 30 | 45) => {
+    clearDailyResume();
+    setState((prev) => startExtraDailySession(prev, minutes));
+  }, []);
+
+  const closeExtraSession = useCallback(() => {
+    clearDailyResume();
+    setState((prev) => closeExtraDailySession(prev));
+  }, []);
+
   const claimDailyBonus = useCallback(() => {
     setState((prev) => claimDailyPlanBonus(prev));
   }, []);
@@ -270,6 +284,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       setDailyFocus,
       clearDailyTask,
       resetToday,
+      startExtraSession,
+      closeExtraSession,
       claimDailyBonus,
       saveTutorValidation,
       patchSettings,
@@ -299,6 +315,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       setDailyFocus,
       clearDailyTask,
       resetToday,
+      startExtraSession,
+      closeExtraSession,
       claimDailyBonus,
       saveTutorValidation,
       patchSettings,

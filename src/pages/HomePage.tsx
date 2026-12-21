@@ -42,6 +42,8 @@ export function HomePage() {
     setDailyFocus,
     clearDailyTask,
     resetToday,
+    startExtraSession,
+    closeExtraSession,
   } = useProgress();
   const [selectedCourseId, setSelectedCourseId] = useState<string>(COURSES[0].id);
 
@@ -205,6 +207,16 @@ export function HomePage() {
                   ))}
                 </select>
               </label>
+              {dailyPlan.isExtraSession && (
+                <span className="rounded-full bg-[#E6F4F0] border border-[#B8DCCB] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1F7A63]">
+                  {`🔥 Sesión extra #${dailyPlan.sessionNumber} (${dailyPlan.sessionsCompletedToday} hecha${dailyPlan.sessionsCompletedToday === 1 ? '' : 's'} hoy)`}
+                </span>
+              )}
+              {dailyPlan.completedSessionsTotal > 0 && dailyPlan.allDone && (
+                <span className="rounded-full bg-[#E6F4F0] border border-[#B8DCCB] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1F7A63]">
+                  {`✓ ${dailyPlan.completedSessionsTotal} sesión${dailyPlan.completedSessionsTotal === 1 ? '' : 'es'} completada${dailyPlan.completedSessionsTotal === 1 ? '' : 's'} hoy`}
+                </span>
+              )}
             </div>
             <p className="text-xs text-[#5B6470]">
               Todo va guiado paso a paso y se guarda solo. La práctica con profesora china y cualquier tarea se pueden saltar libremente.
@@ -307,6 +319,17 @@ export function HomePage() {
                 : `Progreso de hoy: ${dailyPlan.completedCount} / ${dailyPlan.totalCount} retos`}
             </span>
             <div className="flex items-center gap-2">
+              {dailyPlan.isExtraSession && !dailyPlan.allDone && (
+                <button
+                  type="button"
+                  onClick={closeExtraSession}
+                  title="Cierra la sesión extra sin dejar nada pendiente; conservas todo tu progreso de hoy"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#B8DCCB] bg-[#E6F4F0] px-2.5 py-0.5 text-[11px] font-bold text-[#1F7A63] hover:bg-[#1F7A63] hover:text-white transition cursor-pointer"
+                >
+                  <CheckCircle2 size={11} />
+                  <span>Dejarlo por hoy</span>
+                </button>
+              )}
               {dailyPlan.resolvedCount > 0 && (
                 <button
                   type="button"
@@ -329,6 +352,14 @@ export function HomePage() {
           </div>
         </div>
 
+        {dailyPlan.closedForToday ? (
+          <div className="flex items-center gap-3 rounded-2xl border border-[#C6E4D4] bg-[#F5FBF8] px-4 py-4 text-xs sm:text-sm font-extrabold text-[#1F7A63]">
+            <CheckCircle2 size={20} className="shrink-0" />
+            <span>
+              {`¡Plan de hoy completado! (${dailyPlan.completedSessionsTotal} sesión${dailyPlan.completedSessionsTotal === 1 ? '' : 'es'} terminada${dailyPlan.completedSessionsTotal === 1 ? '' : 's'} hoy · nada pendiente)`}
+            </span>
+          </div>
+        ) : (
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {dailyPlan.tasks.map((task, idx) => (
             <div
@@ -407,30 +438,55 @@ export function HomePage() {
             </div>
           ))}
         </div>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F2E0BC] bg-[#FDF5E6]/75 px-4 py-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#7D5310]">
-            <Gift size={16} className="text-[#D4942A]" />
-            <span>
-              {dailyPlan.bonusClaimed
-                ? '¡Bono diario reclamado (+60 XP)! Mañana seguimos 加油'
-                : dailyPlan.allDone
-                  ? '¡Reto diario completado! Reclama tu bono de +60 XP.'
-                  : 'Completa el plan (puedes saltar lo que no puedas hoy haciendo al menos 1 reto real) para +60 XP.'}
-            </span>
+        <div className="space-y-3 rounded-2xl border border-[#F2E0BC] bg-[#FDF5E6]/75 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#7D5310]">
+              <Gift size={16} className="text-[#D4942A]" />
+              <span>
+                {dailyPlan.closedForToday
+                  ? 'Sesión diaria cerrada sin tareas pendientes. Mañana seguimos 加油'
+                  : dailyPlan.bonusClaimed
+                    ? `¡Bono diario reclamado (+${dailyPlan.sessionBonusXp} XP)! Mañana seguimos 加油`
+                    : dailyPlan.allDone
+                      ? `¡Reto diario completado! Reclama tu bono de +${dailyPlan.sessionBonusXp} XP.`
+                      : `Completa el plan (puedes saltar lo que no puedas hoy haciendo al menos 1 reto real) para +${dailyPlan.sessionBonusXp} XP.`}
+              </span>
+            </div>
+            {dailyPlan.allDone && !dailyPlan.bonusClaimed && (
+              <button
+                type="button"
+                onClick={() => {
+                  claimDailyBonus();
+                  playFanfare(state.settings.soundEffects !== false);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#D4942A] px-4 text-xs font-extrabold text-white shadow-xs hover:bg-[#9C6615] cursor-pointer"
+              >
+                <Sparkles size={14} />
+                <span>{`Reclamar +${dailyPlan.sessionBonusXp} XP`}</span>
+              </button>
+            )}
           </div>
-          {dailyPlan.allDone && !dailyPlan.bonusClaimed && (
-            <button
-              type="button"
-              onClick={() => {
-                claimDailyBonus();
-                playFanfare(state.settings.soundEffects !== false);
-              }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#D4942A] px-4 text-xs font-extrabold text-white shadow-xs hover:bg-[#9C6615] cursor-pointer"
-            >
-              <Sparkles size={14} />
-              <span>Reclamar +60 XP</span>
-            </button>
+
+          {dailyPlan.allDone && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2E0BC] pt-3">
+              <span className="text-xs font-semibold text-[#7D5310]">
+                ¿Con ganas de más? Empieza una sesión extra hoy (avanza al siguiente tema, opcional):
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([15, 30, 45] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => startExtraSession(m)}
+                    className="inline-flex h-8 items-center rounded-full border border-[#1F7A63]/30 bg-white px-3.5 text-xs font-extrabold text-[#1F7A63] hover:bg-[#1F7A63] hover:text-white transition cursor-pointer"
+                  >
+                    {`+ ${m} min`}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </section>

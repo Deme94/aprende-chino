@@ -102,7 +102,7 @@ export function DailySessionBar() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 rounded-full bg-[#1E242B] px-2.5 py-0.5 text-[10px] font-extrabold text-white">
-            Hoy {dailyPlan.minutes}m
+            Hoy {dailyPlan.minutes}m{dailyPlan.isExtraSession ? ` · #${dailyPlan.sessionNumber}` : ''}
           </span>
           {dailyPlan.tasks.map((task, idx) => {
             const isActive = task.id === currentTaskId;
@@ -147,7 +147,7 @@ export function DailySessionBar() {
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#D4942A] px-4 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#9C6615] cursor-pointer active:scale-95"
             >
               <Gift size={14} />
-              <span>Reclamar +60 XP</span>
+              <span>Reclamar +{dailyPlan.sessionBonusXp} XP</span>
             </button>
           ) : dailyPlan.allDone && dailyPlan.bonusClaimed ? (
             <>

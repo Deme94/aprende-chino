@@ -38,6 +38,12 @@ export interface DailyPlanSummary {
   allDone: boolean;
   bonusClaimed: boolean;
   nextTask: DailyPlanTask | null;
+  sessionsCompletedToday: number;
+  completedSessionsTotal: number;
+  sessionNumber: number;
+  isExtraSession: boolean;
+  closedForToday: boolean;
+  sessionBonusXp: 60 | 40;
 }
 
 function getDayIndex(today: string): number {
@@ -303,10 +309,25 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
   const skippedCount = tasks.filter((t) => t.skipped).length;
   const resolvedCount = completedCount + skippedCount;
   const totalCount = tasks.length;
-  const percent = totalCount > 0 ? Math.round((resolvedCount / totalCount) * 100) : 0;
-  const allDone = totalCount > 0 && resolvedCount === totalCount && completedCount >= 1;
-  const bonusClaimed = Boolean(activity?.bonusClaimed);
-  const nextTask = tasks.find((t) => !t.completed && !t.skipped) ?? null;
+  const sessionsCompletedToday = Math.max(0, activity?.sessionsCompletedToday ?? 0);
+  const closedForToday = Boolean(activity?.closedForToday && sessionsCompletedToday > 0);
+  const rawAllDone = totalCount > 0 && resolvedCount === totalCount && completedCount >= 1;
+  const percent = closedForToday
+    ? 100
+    : totalCount > 0
+      ? Math.round((resolvedCount / totalCount) * 100)
+      : 0;
+  const allDone = closedForToday || rawAllDone;
+  const bonusClaimed = closedForToday || Boolean(activity?.bonusClaimed);
+  const nextTask = closedForToday ? null : (tasks.find((t) => !t.completed && !t.skipped) ?? null);
+  const completedSessionsTotal = closedForToday
+    ? sessionsCompletedToday
+    : rawAllDone
+      ? sessionsCompletedToday + 1
+      : sessionsCompletedToday;
+  const sessionNumber = sessionsCompletedToday + 1;
+  const isExtraSession = sessionsCompletedToday > 0 && !closedForToday;
+  const sessionBonusXp: 60 | 40 = sessionsCompletedToday > 0 ? 40 : 60;
 
   return {
     minutes,
@@ -323,5 +344,11 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
     allDone,
     bonusClaimed,
     nextTask,
+    sessionsCompletedToday,
+    completedSessionsTotal,
+    sessionNumber,
+    isExtraSession,
+    closedForToday,
+    sessionBonusXp,
   };
 }
