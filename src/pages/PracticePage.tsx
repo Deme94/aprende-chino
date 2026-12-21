@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Shuffle, Sparkles } from 'lucide-react';
 import type { HskLevel } from '../types/curriculum';
 import { useProgress } from '../context/ProgressContext';
-import { buildAdaptiveCoursePractice } from '../utils/exerciseGenerator';
+import { buildAdaptiveCoursePractice, getStudiedLessonsForPractice } from '../utils/exerciseGenerator';
 import { buildDailyPlan } from '../utils/dailyPlan';
 import { ExerciseRunner } from '../components/ExerciseRunner';
 
@@ -19,7 +19,17 @@ export function PracticePage() {
   const { state, awardXp, logSkillActivity } = useProgress();
   const [sessionNum, setSessionNum] = useState(1);
   const dailyPlan = useMemo(() => (isDailyMode ? buildDailyPlan(state) : null), [isDailyMode, state]);
-  const exercises = useMemo(() => buildAdaptiveCoursePractice(safeLevel, state, 15), [safeLevel, sessionNum]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dailyFocusLessonId =
+    isDailyMode && dailyPlan?.currentLevel === safeLevel ? dailyPlan.nextLessonId : undefined;
+  const studiedLessons = useMemo(
+    () => getStudiedLessonsForPractice(safeLevel, state, dailyFocusLessonId),
+    [safeLevel, state, dailyFocusLessonId]
+  );
+  const studiedVocab = useMemo(() => studiedLessons.flatMap((l) => l.vocab), [studiedLessons]);
+  const exercises = useMemo(
+    () => buildAdaptiveCoursePractice(safeLevel, state, 15, dailyFocusLessonId),
+    [safeLevel, sessionNum, dailyFocusLessonId] // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 animate-fade-in">
@@ -38,12 +48,16 @@ export function PracticePage() {
         </span>
         <h1 className="text-xl sm:text-2xl font-extrabold">{safeLevel} · Reto mixto #{sessionNum} (15 preguntas)</h1>
         <p className="text-xs text-[#5B6470]">Prioriza tus tarjetas SRS vencidas y mezcla audio, 6 opciones, dictado, orden de frase y speaking.</p>
+        <p className="text-[11px] font-bold text-[#1F7A63]">
+          Temario incluido: {studiedLessons.map((l) => l.titleEs).join(' · ')}
+        </p>
       </div>
 
       <ExerciseRunner
         lessonId={`practice-${safeLevel}-${sessionNum}`}
         level={safeLevel}
         exercises={exercises}
+        lessonVocab={studiedVocab}
         roundLabel={`${safeLevel} Mix #${sessionNum}`}
         requireMasteryScore={80}
         draftRoute={`/practice/${safeLevel}${isDailyMode ? '?daily=1' : ''}`}

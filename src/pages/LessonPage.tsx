@@ -50,7 +50,7 @@ export function LessonPage() {
   const { lessonId } = useParams<{ lessonId: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { state, completeLessonRound, toggleStar, seedLessonVocab, logSkillActivity } = useProgress();
+  const { state, completeLessonRound, toggleStar, logSkillActivity } = useProgress();
 
   const roundParam = Number(searchParams.get('round'));
   const initialRound: 1 | 2 | 3 = roundParam === 2 ? 2 : roundParam === 3 ? 3 : 1;
@@ -91,7 +91,6 @@ export function LessonPage() {
     setDialogueMarked(false);
     setPlayingIdx(null);
     stopSpeaking();
-    if (lesson) seedLessonVocab(lesson.vocab, lesson.id, lesson.level);
     return () => stopSpeaking();
   }, [lessonId, initialRound, tabParam]); // eslint-disable-line react-hooks/exhaustive-deps
 

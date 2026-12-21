@@ -130,9 +130,31 @@ export function validateProgress(raw: unknown): ProgressState | null {
     soundEffects: s.soundEffects !== false,
   };
 
+  const completedLessons = obj.completedLessons as ProgressState['completedLessons'];
+  const starredVocabIds = Array.isArray(obj.starredVocabIds)
+    ? obj.starredVocabIds.filter((x): x is string => typeof x === 'string')
+    : [];
+  const rawSrsCards = obj.srsCards as ProgressState['srsCards'];
+  const hasCompletedLessons = Object.keys(completedLessons).length > 0;
+  const srsCards: ProgressState['srsCards'] = hasCompletedLessons
+    ? (() => {
+        const starredSet = new Set(starredVocabIds);
+        const filtered: ProgressState['srsCards'] = {};
+        for (const [id, card] of Object.entries(rawSrsCards)) {
+          if (
+            card &&
+            (Boolean(completedLessons[card.lessonId]) || card.starred || starredSet.has(id))
+          ) {
+            filtered[id] = card;
+          }
+        }
+        return filtered;
+      })()
+    : rawSrsCards;
+
   return {
     version: 1,
-    completedLessons: obj.completedLessons as ProgressState['completedLessons'],
+    completedLessons,
     xp: Math.max(0, Math.round(obj.xp)),
     dailyXpByDate: obj.dailyXpByDate as ProgressState['dailyXpByDate'],
     dailyActivityByDate:
@@ -140,11 +162,9 @@ export function validateProgress(raw: unknown): ProgressState | null {
         ? (obj.dailyActivityByDate as ProgressState['dailyActivityByDate'])
         : {},
     streak: obj.streak as ProgressState['streak'],
-    srsCards: obj.srsCards as ProgressState['srsCards'],
+    srsCards,
     mistakes: obj.mistakes as ProgressState['mistakes'],
-    starredVocabIds: Array.isArray(obj.starredVocabIds)
-      ? obj.starredVocabIds.filter((x): x is string => typeof x === 'string')
-      : [],
+    starredVocabIds,
     examResults:
       obj.examResults && typeof obj.examResults === 'object'
         ? (obj.examResults as ProgressState['examResults'])

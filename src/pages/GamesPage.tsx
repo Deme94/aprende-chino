@@ -75,11 +75,8 @@ function getAllWords(level: HskLevel | 'ALL'): SimpleWord[] {
 }
 
 function getStudiedWords(level: HskLevel | 'ALL', state: ProgressState): SimpleWord[] {
-  const srsLessonIds = new Set(Object.values(state.srsCards).map((c) => c.lessonId));
   const candidateLessons = ALL_LESSONS.filter((l) => level === 'ALL' || l.level === level);
-  const studiedLessons = candidateLessons.filter(
-    (l) => Boolean(state.completedLessons[l.id]) || srsLessonIds.has(l.id)
-  );
+  const studiedLessons = candidateLessons.filter((l) => Boolean(state.completedLessons[l.id]));
   const source = studiedLessons.length > 0 ? studiedLessons : candidateLessons.slice(0, 1);
 
   const seen = new Set<string>();

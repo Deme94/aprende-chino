@@ -31,7 +31,7 @@ export function ReviewPage() {
   };
 
   const seedStarter = () => {
-    for (const l of ALL_LESSONS.slice(0, 4)) seedLessonVocab(l.vocab, l.id, l.level);
+    for (const l of ALL_LESSONS.slice(0, 1)) seedLessonVocab(l.vocab, l.id, l.level);
   };
 
   const ratings: { q: SrsQuality; label: string; cls: string }[] = [

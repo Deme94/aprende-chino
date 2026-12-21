@@ -194,16 +194,21 @@ export function ExerciseRunner({
     const targetPinyin =
       exercise.acceptedPinyin[0] ?? resolveHanziPinyin(targetHanzi) ?? targetHanzi;
     const levelPool = ALL_LESSONS.filter((l) => l.level === level).flatMap((l) => l.vocab);
-    const candidates = [...(lessonVocab ?? []), ...levelPool];
     const seenHanzi = new Set<string>([targetHanzi]);
     const seenPinyin = new Set<string>([targetPinyin.toLowerCase()]);
     const distractors: { hanzi: string; pinyin: string }[] = [];
-    for (const v of deterministicShuffle(candidates, `${exercise.id}-dcand`)) {
-      if (distractors.length >= 3) break;
-      if (!v.hanzi || seenHanzi.has(v.hanzi) || seenPinyin.has(v.pinyin.toLowerCase())) continue;
-      seenHanzi.add(v.hanzi);
-      seenPinyin.add(v.pinyin.toLowerCase());
-      distractors.push({ hanzi: v.hanzi, pinyin: v.pinyin });
+    const appendFrom = (source: VocabItem[], seed: string) => {
+      for (const v of deterministicShuffle(source, seed)) {
+        if (distractors.length >= 3) break;
+        if (!v.hanzi || seenHanzi.has(v.hanzi) || seenPinyin.has(v.pinyin.toLowerCase())) continue;
+        seenHanzi.add(v.hanzi);
+        seenPinyin.add(v.pinyin.toLowerCase());
+        distractors.push({ hanzi: v.hanzi, pinyin: v.pinyin });
+      }
+    };
+    appendFrom(lessonVocab ?? [], `${exercise.id}-dlv`);
+    if (distractors.length < 3) {
+      appendFrom(levelPool, `${exercise.id}-dcand`);
     }
     return deterministicShuffle(
       [{ hanzi: targetHanzi, pinyin: targetPinyin }, ...distractors],

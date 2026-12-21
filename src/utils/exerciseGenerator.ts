@@ -51,13 +51,39 @@ function getDistractorPool(level: HskLevel): PoolWord[] {
   return sameLevel.length >= 12 ? sameLevel : combined;
 }
 
-function pickDistractors(target: PoolWord, pool: PoolWord[], count: number, seed: string): PoolWord[] {
-  const filtered = pool.filter((w) => w.hanzi !== target.hanzi && w.es !== target.es);
-  return deterministicShuffle(filtered, seed).slice(0, count);
+function pickDistractorsScoped(
+  target: PoolWord,
+  preferredPool: PoolWord[],
+  fallbackPool: PoolWord[],
+  count: number,
+  seed: string
+): PoolWord[] {
+  const out: PoolWord[] = [];
+  const seenHanzi = new Set<string>([target.hanzi]);
+  const seenEs = new Set<string>([target.es]);
+  const addFrom = (source: PoolWord[], sourceSeed: string) => {
+    for (const w of deterministicShuffle(source, sourceSeed)) {
+      if (out.length >= count) break;
+      if (!w.hanzi || seenHanzi.has(w.hanzi) || seenEs.has(w.es)) continue;
+      seenHanzi.add(w.hanzi);
+      seenEs.add(w.es);
+      out.push(w);
+    }
+  };
+  addFrom(preferredPool, seed);
+  if (out.length < count) {
+    addFrom(fallbackPool, `${seed}-fb`);
+  }
+  return out;
 }
 
-function buildSixChoiceMc(target: PoolWord, pool: PoolWord[], seed: string): MultipleChoiceExercise {
-  const distractors = pickDistractors(target, pool, 5, seed);
+function buildSixChoiceMc(
+  target: PoolWord,
+  preferredPool: PoolWord[],
+  fallbackPool: PoolWord[],
+  seed: string
+): MultipleChoiceExercise {
+  const distractors = pickDistractorsScoped(target, preferredPool, fallbackPool, 5, seed);
   const opts = deterministicShuffle([target, ...distractors], `${seed}-opts`);
   const correctIndex = opts.findIndex((o) => o.hanzi === target.hanzi);
   return {
@@ -73,8 +99,13 @@ function buildSixChoiceMc(target: PoolWord, pool: PoolWord[], seed: string): Mul
   };
 }
 
-function buildListeningSixChoice(target: PoolWord, pool: PoolWord[], seed: string): ListeningChoiceExercise {
-  const distractors = pickDistractors(target, pool, 5, seed);
+function buildListeningSixChoice(
+  target: PoolWord,
+  preferredPool: PoolWord[],
+  fallbackPool: PoolWord[],
+  seed: string
+): ListeningChoiceExercise {
+  const distractors = pickDistractorsScoped(target, preferredPool, fallbackPool, 5, seed);
   const opts = deterministicShuffle([target, ...distractors], `${seed}-opts`);
   const correctIndex = opts.findIndex((o) => o.hanzi === target.hanzi);
   return {
@@ -96,6 +127,22 @@ function buildListeningSixChoice(target: PoolWord, pool: PoolWord[], seed: strin
  */
 export function buildLessonRound(lesson: Lesson, round: 1 | 2 | 3, seed = '0'): Exercise[] {
   const pool = getDistractorPool(lesson.level);
+  const levelLessons = ALL_LESSONS.filter((l) => l.level === lesson.level);
+  const levelIdx = levelLessons.findIndex((l) => l.id === lesson.id);
+  const studiedUpToLessonPool: PoolWord[] = levelLessons
+    .slice(0, levelIdx >= 0 ? levelIdx + 1 : 1)
+    .flatMap((l) =>
+      l.vocab.map((v) => ({
+        id: v.id,
+        hanzi: v.hanzi,
+        pinyin: v.pinyin,
+        es: v.es,
+        exampleHanzi: v.exampleHanzi,
+        examplePinyin: v.examplePinyin,
+        exampleEs: v.exampleEs,
+        level: l.level,
+      }))
+    );
   const vocabWords: PoolWord[] = lesson.vocab.map((v) => ({
     id: v.id,
     hanzi: v.hanzi,
@@ -109,8 +156,12 @@ export function buildLessonRound(lesson: Lesson, round: 1 | 2 | 3, seed = '0'): 
 
   if (round === 1) {
     const shuffled = deterministicShuffle(vocabWords, `${lesson.id}-r1-${seed}`);
-    const mcs = shuffled.slice(0, 3).map((w, i) => buildSixChoiceMc(w, pool, `${lesson.id}-r1m-${i}-${seed}`));
-    const lsts = shuffled.slice(3, 6).map((w, i) => buildListeningSixChoice(w, pool, `${lesson.id}-r1l-${i}-${seed}`));
+    const mcs = shuffled
+      .slice(0, 3)
+      .map((w, i) => buildSixChoiceMc(w, studiedUpToLessonPool, pool, `${lesson.id}-r1m-${i}-${seed}`));
+    const lsts = shuffled
+      .slice(3, 6)
+      .map((w, i) => buildListeningSixChoice(w, studiedUpToLessonPool, pool, `${lesson.id}-r1l-${i}-${seed}`));
     const matchEx = lesson.exercises.find((e) => e.type === 'matching');
     const fbEx = lesson.exercises.find((e) => e.type === 'fill-blank');
     return [...mcs, ...lsts, ...(matchEx ? [matchEx] : []), ...(fbEx ? [fbEx] : [])].slice(0, 8);
@@ -126,7 +177,7 @@ export function buildLessonRound(lesson: Lesson, round: 1 | 2 | 3, seed = '0'): 
     );
     const extras = vocabWords
       .slice(0, 3)
-      .map((w, i) => buildSixChoiceMc(w, pool, `${lesson.id}-r2m-${i}-${seed}`));
+      .map((w, i) => buildSixChoiceMc(w, studiedUpToLessonPool, pool, `${lesson.id}-r2m-${i}-${seed}`));
     const combined = [...core, ...extras];
     return deterministicShuffle(combined, `${lesson.id}-r2-${seed}`).slice(0, 8);
   }
@@ -154,29 +205,39 @@ export function buildLessonRound(lesson: Lesson, round: 1 | 2 | 3, seed = '0'): 
     spiralPool.length > 0
       ? deterministicShuffle(spiralPool, `${lesson.id}-sp-${seed}`)
           .slice(0, 2)
-          .map((w, i) => buildListeningSixChoice(w, pool, `${lesson.id}-sp-${i}-${seed}`))
+          .map((w, i) => buildListeningSixChoice(w, studiedUpToLessonPool, pool, `${lesson.id}-sp-${i}-${seed}`))
       : [];
   const extraMc = vocabWords
     .slice(4, 6)
-    .map((w, i) => buildSixChoiceMc(w, pool, `${lesson.id}-r3-${i}-${seed}`));
+    .map((w, i) => buildSixChoiceMc(w, studiedUpToLessonPool, pool, `${lesson.id}-r3-${i}-${seed}`));
 
   return [...outputEx, ...spiralEx, ...extraMc].slice(0, 8);
+}
+
+export function getStudiedLessonsForPractice(
+  level: HskLevel,
+  state: ProgressState,
+  maxLessonId?: string
+): Lesson[] {
+  const levelLessons = ALL_LESSONS.filter((l) => l.level === level);
+  const maxIdx = maxLessonId ? levelLessons.findIndex((l) => l.id === maxLessonId) : -1;
+  const eligibleLessons = maxIdx >= 0 ? levelLessons.slice(0, maxIdx + 1) : levelLessons;
+  const matchedStudied = eligibleLessons.filter((l) => Boolean(state.completedLessons[l.id]));
+  return matchedStudied.length > 0
+    ? matchedStudied
+    : [maxIdx >= 0 ? levelLessons[maxIdx] : levelLessons[0]];
 }
 
 export function buildAdaptiveCoursePractice(
   level: HskLevel,
   state: ProgressState,
-  count = 15
+  count = 15,
+  maxLessonId?: string
 ): Exercise[] {
-  const levelLessons = ALL_LESSONS.filter((l) => l.level === level);
   const distractorPool = getDistractorPool(level);
   const seed = String(Date.now());
-
-  const srsLessonIds = new Set(Object.values(state.srsCards).map((c) => c.lessonId));
-  const matchedStudied = levelLessons.filter(
-    (l) => Boolean(state.completedLessons[l.id]) || srsLessonIds.has(l.id)
-  );
-  const studiedLessons = matchedStudied.length > 0 ? matchedStudied : levelLessons.slice(0, 1);
+  const studiedLessons = getStudiedLessonsForPractice(level, state, maxLessonId);
+  const studiedLessonIds = new Set(studiedLessons.map((l) => l.id));
 
   const studiedVocabPool: PoolWord[] = studiedLessons.flatMap((l) =>
     l.vocab.map((v) => ({
@@ -202,8 +263,10 @@ export function buildAdaptiveCoursePractice(
     result.push(finalEx);
   };
 
-  // 1. Prioritize due SRS cards from this level (only studied cards exist in srsCards)
-  const dueCards = Object.values(state.srsCards).filter((c) => c.level === level && isCardDue(c));
+  // 1. Prioritize due SRS cards strictly from studied lessons in scope
+  const dueCards = Object.values(state.srsCards).filter(
+    (c) => c.level === level && studiedLessonIds.has(c.lessonId) && isCardDue(c)
+  );
   for (const card of dueCards.slice(0, 4)) {
     const w: PoolWord = {
       id: card.id,
@@ -215,7 +278,9 @@ export function buildAdaptiveCoursePractice(
       exampleEs: card.exampleEs,
       level: card.level,
     };
-    pushUnique(buildListeningSixChoice(w, distractorPool, `${seed}-due-${card.id}-${result.length}`));
+    pushUnique(
+      buildListeningSixChoice(w, studiedVocabPool, distractorPool, `${seed}-due-${card.id}-${result.length}`)
+    );
   }
 
   // 2. Mix real exercises strictly from studied lessons (fallback: Lesson 1 only)
@@ -239,8 +304,8 @@ export function buildAdaptiveCoursePractice(
     idx += 1;
     pushUnique(
       idx % 2 === 0
-        ? buildSixChoiceMc(w, distractorPool, `${seed}-w-${idx}`)
-        : buildListeningSixChoice(w, distractorPool, `${seed}-l-${idx}`)
+        ? buildSixChoiceMc(w, studiedVocabPool, distractorPool, `${seed}-w-${idx}`)
+        : buildListeningSixChoice(w, studiedVocabPool, distractorPool, `${seed}-l-${idx}`)
     );
   }
 

@@ -11,8 +11,10 @@ import {
   resetTodayPlan,
   setDailyFocusLesson,
   STORAGE_KEY,
+  upsertSrsCardsFromLesson,
   validateProgress,
 } from '../store/progressStore';
+import { ALL_LESSONS } from '../data/curriculum';
 
 describe('NihaoES progressStore', () => {
   it('uses isolated localStorage key separate from HolaChino', () => {
@@ -83,6 +85,33 @@ describe('NihaoES progressStore', () => {
     expect(s.xp).toBe(savedXp);
     expect(s.streak).toBe(savedStreak);
     expect(s.srsCards).toBe(savedSrs);
+  });
+
+  it('prunes unstarred ghost SRS cards from unstudied lessons on validateProgress', () => {
+    const l1 = ALL_LESSONS.find((l) => l.id === 'hsk0-u1-l1')!;
+    const l3 = ALL_LESSONS.find((l) => l.id === 'hsk0-u2-l1')!;
+    let s = recordLessonRoundCompletion(createInitialProgress(), l1.id, 1, 90, 40, 1000, '2026-12-20');
+    s = upsertSrsCardsFromLesson(s, l1.vocab, l1.id, l1.level, 1000);
+    s = upsertSrsCardsFromLesson(s, l3.vocab, l3.id, l3.level, 1000);
+
+    // Manually star the first card of l3 to ensure starred cards are preserved
+    const starredId = l3.vocab[0].id;
+    s = {
+      ...s,
+      starredVocabIds: [starredId],
+    };
+
+    const validated = validateProgress(JSON.parse(JSON.stringify(s)));
+    expect(validated).not.toBeNull();
+    expect(Object.keys(validated!.srsCards)).toContain(l1.vocab[0].id);
+    expect(Object.keys(validated!.srsCards)).toContain(starredId);
+    expect(Object.keys(validated!.srsCards)).not.toContain(l3.vocab[1].id);
+    expect(Object.keys(validated!.srsCards)).toHaveLength(l1.vocab.length + 1);
+
+    // Fresh account with no completed lessons keeps manually imported starter cards
+    const fresh = upsertSrsCardsFromLesson(createInitialProgress(), l1.vocab, l1.id, l1.level, 1000);
+    const validatedFresh = validateProgress(JSON.parse(JSON.stringify(fresh)));
+    expect(Object.keys(validatedFresh!.srsCards)).toHaveLength(l1.vocab.length);
   });
 
   it('exports and imports JSON safely', () => {
