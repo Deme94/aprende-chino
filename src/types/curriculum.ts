@@ -342,6 +342,7 @@ export interface DailyActivityRecord {
   reading: number;
   review: number;
   practice: number;
+  focusLessonId?: string;
   bonusClaimed?: boolean;
   skippedTasks?: DailySkillKey[];
 }

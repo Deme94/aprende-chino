@@ -5,7 +5,7 @@ import {
   SPEAKING_EXAMS,
   WRITING_EXAMS,
 } from '../data/skillExams';
-import { getTodayKey } from '../store/progressStore';
+import { getTodayKey, isLessonMastered } from '../store/progressStore';
 import type { DailySkillKey, HskLevel, ProgressState } from '../types/curriculum';
 import { isCardDue } from './srs';
 
@@ -67,24 +67,27 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
       ? state.settings.dailyMinutes
       : 30;
 
-  const nextLesson =
-    ALL_LESSONS.find((l) => {
-      const p = state.completedLessons[l.id];
-      return !p || (p.masteryLevel ?? (p.bestScore >= 80 ? 1 : 0)) < 1;
-    }) ?? ALL_LESSONS[ALL_LESSONS.length - 1];
+  const nextUnmasteredLesson =
+    ALL_LESSONS.find((l) => !isLessonMastered(state.completedLessons[l.id])) ??
+    ALL_LESSONS[ALL_LESSONS.length - 1];
 
-  const completedRounds = state.completedLessons[nextLesson.id]?.roundsCompleted ?? [];
+  const activity = state.dailyActivityByDate?.[today];
+  const planLesson =
+    (activity?.focusLessonId
+      ? ALL_LESSONS.find((l) => l.id === activity.focusLessonId)
+      : undefined) ?? nextUnmasteredLesson;
+
+  const completedRounds = state.completedLessons[planLesson.id]?.roundsCompleted ?? [];
   const nextLessonRound: 1 | 2 | 3 =
     ([1, 2, 3] as const).find((r) => !completedRounds.includes(r)) ?? 1;
 
-  const currentLevel: HskLevel = nextLesson.level;
+  const currentLevel: HskLevel = planLesson.level;
   const includeWriting = state.settings.includeWriting === true;
-  const completedInLevel = ALL_LESSONS.filter(
-    (l) => l.level === currentLevel && Boolean(state.completedLessons[l.id])
-  ).length;
-  const isEarlyBeginner = currentLevel === 'HSK0' && completedInLevel < 2;
+  const levelLessons = ALL_LESSONS.filter((l) => l.level === currentLevel);
+  const planLessonIndexInLevel = levelLessons.findIndex((l) => l.id === planLesson.id);
+  const isEarlyBeginner =
+    currentLevel === 'HSK0' && planLessonIndexInLevel >= 0 && planLessonIndexInLevel < 2;
 
-  const activity = state.dailyActivityByDate?.[today];
   const skippedSet = new Set<DailySkillKey>(activity?.skippedTasks ?? []);
   const dueCount = Object.values(state.srsCards).filter((c) => isCardDue(c)).length;
 
@@ -104,13 +107,16 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
   const taskPool: Record<DailySkillKey, DailyPlanTask> = {
     lesson: {
       id: 'lesson',
-      titleEs: `Lección: ${nextLesson.titleEs}`,
+      titleEs: `Lección: ${planLesson.titleEs}`,
       shortLabelEs: 'Lección',
-      subtitleEs: state.completedLessons[nextLesson.id]
-        ? `Directo a Ronda ${nextLessonRound}/3 (${nextLesson.level})`
-        : `Vocabulario nuevo + Ronda 1/3 (${nextLesson.level})`,
+      subtitleEs:
+        lessonCount > 0
+          ? 'Completada hoy ✓ (puedes hacer otra ronda)'
+          : isLessonMastered(state.completedLessons[planLesson.id])
+            ? `Directo a Ronda ${nextLessonRound}/3 (${planLesson.level})`
+            : `Vocabulario nuevo + Ronda ${nextLessonRound}/3 (${planLesson.level})`,
       minutes: 6,
-      to: `/lesson/${nextLesson.id}?round=${nextLessonRound}&daily=1`,
+      to: `/lesson/${planLesson.id}?round=${nextLessonRound}&daily=1`,
       completed: lessonCount > 0,
       skipped: lessonCount === 0 && skippedSet.has('lesson'),
       countToday: lessonCount,
@@ -149,9 +155,9 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
           id: 'speaking',
           titleEs: 'Speaking de tu lección',
           shortLabelEs: 'Speaking',
-          subtitleEs: `Pronuncia frases de: ${nextLesson.titleEs}`,
+          subtitleEs: `Pronuncia frases de: ${planLesson.titleEs}`,
           minutes: 4,
-          to: `/lesson/${nextLesson.id}?tab=speaking&daily=1`,
+          to: `/lesson/${planLesson.id}?tab=speaking&daily=1`,
           completed: speakingCount > 0,
           skipped: speakingCount === 0 && skippedSet.has('speaking'),
           countToday: speakingCount,
@@ -202,9 +208,9 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
           id: 'reading',
           titleEs: 'Lectura guiada (HSK0)',
           shortLabelEs: 'Reading',
-          subtitleEs: `Diálogo con audio de: ${nextLesson.titleEs}`,
+          subtitleEs: `Diálogo con audio de: ${planLesson.titleEs}`,
           minutes: 6,
-          to: `/lesson/${nextLesson.id}?tab=dialogue&daily=1`,
+          to: `/lesson/${planLesson.id}?tab=dialogue&daily=1`,
           completed: readingCount > 0,
           skipped: readingCount === 0 && skippedSet.has('reading'),
           countToday: readingCount,
@@ -263,8 +269,8 @@ export function buildDailyPlan(state: ProgressState, today = getTodayKey()): Dai
   return {
     minutes,
     currentLevel,
-    nextLessonId: nextLesson.id,
-    nextLessonTitleEs: nextLesson.titleEs,
+    nextLessonId: planLesson.id,
+    nextLessonTitleEs: planLesson.titleEs,
     nextLessonRound,
     tasks,
     completedCount,

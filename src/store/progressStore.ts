@@ -3,6 +3,7 @@ import type {
   DailySkillKey,
   ExamSectionScores,
   HskLevel,
+  LessonProgress,
   MistakeEntry,
   ProgressState,
   SkillExamSkill,
@@ -263,6 +264,11 @@ export function claimDailyPlanBonus(
   };
 }
 
+export function isLessonMastered(prog?: LessonProgress): boolean {
+  if (!prog) return false;
+  return (prog.masteryLevel ?? (prog.bestScore >= 80 ? 1 : 0)) >= 1;
+}
+
 export function recordLessonRoundCompletion(
   state: ProgressState,
   lessonId: string,
@@ -281,15 +287,21 @@ export function recordLessonRoundCompletion(
   const prevMastery = prev?.masteryLevel ?? 0;
   const computedMastery = Math.min(3, Math.max(prevMastery, nextRounds.length)) as 0 | 1 | 2 | 3;
 
-  let updated = logDailyActivity(addXp(state, xpReward, today), 'lesson', 1, today);
-  if (round === 1) updated = logDailyActivity(updated, 'listening', 1, today);
-  if (round === 3) {
-    updated = logDailyActivity(updated, 'writing', 1, today);
-    updated = logDailyActivity(updated, 'speaking', 1, today);
-  }
+  const updated = logDailyActivity(addXp(state, xpReward, today), 'lesson', 1, today);
+  const actMap = updated.dailyActivityByDate ?? {};
+  const todayAct = actMap[today] ?? createEmptyDailyActivity();
+  const focusLessonId = todayAct.focusLessonId ?? lessonId;
 
   return {
     ...updated,
+    dailyActivityByDate: {
+      ...actMap,
+      [today]: {
+        ...createEmptyDailyActivity(),
+        ...todayAct,
+        focusLessonId,
+      },
+    },
     completedLessons: {
       ...updated.completedLessons,
       [lessonId]: {
@@ -312,11 +324,7 @@ export function recordGameScore(
   today = getTodayKey()
 ): ProgressState {
   const prevBest = state.gameHighScores?.[gameId] ?? 0;
-  let withXp = logDailyActivity(addXp(state, xpReward, today), 'review', 1, today);
-  if (gameId.startsWith('ear-')) withXp = logDailyActivity(withXp, 'listening', 1, today);
-  if (gameId.startsWith('cloze-') || gameId.startsWith('detective-')) {
-    withXp = logDailyActivity(withXp, 'writing', 1, today);
-  }
+  const withXp = logDailyActivity(addXp(state, xpReward, today), 'review', 1, today);
   return {
     ...withXp,
     gameHighScores: {

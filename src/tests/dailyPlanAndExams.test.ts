@@ -18,6 +18,7 @@ import {
 import { buildDailyPlan } from '../utils/dailyPlan';
 
 const TODAY = '2026-12-20';
+const TOMORROW = '2026-12-21';
 
 describe('Chinese daily plan and 32 skill exams', () => {
   it('contains 32 unique skill exams (8 per skill) with Pinyin blocks on writing exams', () => {
@@ -52,18 +53,31 @@ describe('Chinese daily plan and 32 skill exams', () => {
     expect(buildDailyPlan(s, TODAY).tasks).toHaveLength(5);
   });
 
-  it('unlocks skill exams after 2 completed HSK0 lessons and advances after passing', () => {
-    let s = updateSettings(createInitialProgress(), { dailyMinutes: 45, includeWriting: true });
-    s = recordLessonRoundCompletion(s, 'hsk0-u1-l1', 1, 90, 40, 1000, TODAY);
-    s = recordLessonRoundCompletion(s, 'hsk0-u1-l2', 1, 90, 40, 1000, TODAY);
+  it('pins today focus lesson mid-session without jumping to Números or auto-marking other skills', () => {
+    let s = updateSettings(createInitialProgress(), { dailyMinutes: 45, includeWriting: false });
+    s = recordLessonRoundCompletion(s, 'hsk0-u1-l1', 1, 90, 40, 1000, '2026-12-19');
 
-    const p1 = buildDailyPlan(s, TODAY);
-    expect(p1.tasks).toHaveLength(7);
-    expect(p1.tasks.find((t) => t.id === 'listening')?.to).toContain('exam=clst-0-1');
+    // Now on TODAY, user completes Round 1 of Lesson 2 ("Me llamo...")
+    s = recordLessonRoundCompletion(s, 'hsk0-u1-l2', 1, 90, 40, 2000, TODAY);
+    const sameDay = buildDailyPlan(s, TODAY);
 
-    s = recordSkillExamResult(s, { examId: 'clst-0-1', skill: 'listening', level: 'HSK0', score: 100, passed: true }, 40, 1000, TODAY);
-    const p2 = buildDailyPlan(s, TODAY);
-    expect(p2.tasks.find((t) => t.id === 'listening')?.to).toContain('exam=clst-0-2');
+    // Focus stays anchored on Lesson 2 (does NOT jump to hsk0-u2-l1 Números)
+    expect(sameDay.nextLessonId).toBe('hsk0-u1-l2');
+    expect(sameDay.tasks.find((t) => t.id === 'lesson')?.completed).toBe(true);
+    expect(sameDay.tasks.find((t) => t.id === 'listening')?.completed).toBe(false);
+    expect(sameDay.tasks.find((t) => t.id === 'speaking')?.completed).toBe(false);
+    expect(sameDay.tasks.find((t) => t.id === 'reading')?.completed).toBe(false);
+    expect(sameDay.tasks.find((t) => t.id === 'speaking')?.to).toBe('/lesson/hsk0-u1-l2?tab=speaking&daily=1');
+    expect(sameDay.tasks.find((t) => t.id === 'reading')?.to).toBe('/lesson/hsk0-u1-l2?tab=dialogue&daily=1');
+
+    // Next day cleanly advances to Lesson 3 (Números) and unlocks skill exams
+    const nextDay = buildDailyPlan(s, TOMORROW);
+    expect(nextDay.nextLessonId).toBe('hsk0-u2-l1');
+    expect(nextDay.tasks.find((t) => t.id === 'listening')?.to).toContain('exam=clst-0-1');
+
+    s = recordSkillExamResult(s, { examId: 'clst-0-1', skill: 'listening', level: 'HSK0', score: 100, passed: true }, 40, 3000, TOMORROW);
+    const afterExam = buildDailyPlan(s, TOMORROW);
+    expect(afterExam.tasks.find((t) => t.id === 'listening')?.to).toContain('exam=clst-0-2');
   });
 
   it('handles skip/unskip and prevents 100%-skip bonus abuse', () => {

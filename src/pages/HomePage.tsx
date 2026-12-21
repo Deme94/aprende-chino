@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { ALL_LESSONS, COURSES } from '../data/curriculum';
 import { useProgress } from '../context/ProgressContext';
+import { isLessonMastered } from '../store/progressStore';
 import { buildDailyPlan } from '../utils/dailyPlan';
 import { playFanfare } from '../utils/sfx';
 import { getLatestResumeTarget } from '../utils/sessionDraft';
@@ -45,11 +46,11 @@ export function HomePage() {
   const resumeTarget = useMemo(() => getLatestResumeTarget(), [state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nextLesson = useMemo(() => {
-    return ALL_LESSONS.find((l) => !state.completedLessons[l.id]) ?? ALL_LESSONS[0];
+    return ALL_LESSONS.find((l) => !isLessonMastered(state.completedLessons[l.id])) ?? ALL_LESSONS[0];
   }, [state.completedLessons]);
 
   const totalLessons = ALL_LESSONS.length;
-  const completedCount = Object.keys(state.completedLessons).length;
+  const completedCount = ALL_LESSONS.filter((l) => isLessonMastered(state.completedLessons[l.id])).length;
   const overallPct = Math.round((completedCount / totalLessons) * 100);
   const dailyPct = Math.min(100, Math.round((todayXp / state.settings.dailyGoalXp) * 100));
   const mistakesCount = Object.keys(state.mistakes).length;
@@ -161,11 +162,14 @@ export function HomePage() {
       <section className="rounded-3xl border border-[#E8E1D5] bg-white p-5 sm:p-6 shadow-xs space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <CalendarCheck2 size={18} className="text-[#C83E37]" />
               <h2 className="text-lg sm:text-xl font-extrabold text-[#1E242B]">
                 Plan de Hoy ({dailyPlan.currentLevel}) <span className="hanzi-font text-sm text-[#5B6470]">· 今日学习路线</span>
               </h2>
+              <span className="rounded-full bg-[#FCECE9] px-2.5 py-0.5 text-[11px] font-extrabold text-[#9F2E28]">
+                📍 Tema de hoy: {dailyPlan.nextLessonTitleEs}
+              </span>
             </div>
             <p className="text-xs text-[#5B6470]">
               Todo va guiado paso a paso y se guarda solo. La práctica con profesora china y cualquier tarea se pueden saltar libremente.
@@ -388,7 +392,7 @@ export function HomePage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {COURSES.map((course) => {
             const lessons = course.units.flatMap((u) => u.lessons);
-            const done = lessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
+            const done = lessons.filter((l) => isLessonMastered(state.completedLessons[l.id])).length;
             const pct = Math.round((done / lessons.length) * 100);
             const isSelected = course.id === activeCourse.id;
             return (
@@ -449,32 +453,58 @@ export function HomePage() {
               <div className="grid gap-3 md:grid-cols-2">
                 {unit.lessons.map((lesson) => {
                   const prog = state.completedLessons[lesson.id];
-                  const isNext = lesson.id === nextLesson.id && !prog;
+                  const mastered = isLessonMastered(prog);
+                  const attemptedNotMastered = Boolean(prog) && !mastered;
+                  const rounds = prog?.roundsCompleted ?? [];
+                  const isNext = lesson.id === nextLesson.id && !mastered;
                   return (
                     <Link
                       key={lesson.id}
                       to={`/lesson/${lesson.id}`}
                       className={`group flex items-start justify-between gap-4 rounded-2xl border p-4 transition ${
-                        prog
+                        mastered
                           ? 'border-[#C6E4D4] bg-[#F5FBF8] hover:border-[#1F7A63]'
-                          : isNext
+                          : isNext || attemptedNotMastered
                             ? 'border-[#C83E37] bg-[#FFF8F6] shadow-xs hover:shadow-md'
                             : 'border-[#E8E1D5] bg-[#FAF8F4] hover:border-[#C83E37]/50 hover:bg-white'
                       }`}
                     >
                       <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-xs font-extrabold text-[#5B6470]">{unit.order}.{lesson.order}</span>
-                          {isNext && (
-                            <span className="rounded-full bg-[#C83E37] px-2 py-0.5 text-[10px] font-bold text-white">Siguiente</span>
+                          {mastered ? (
+                            <span className="rounded-full bg-[#E6F4F0] border border-[#B8DCCB] px-2 py-0.5 text-[10px] font-extrabold text-[#1F7A63]">
+                              ✓ Dominada
+                            </span>
+                          ) : attemptedNotMastered ? (
+                            <span className="rounded-full bg-[#FDF5E6] border border-[#F2E0BC] px-2 py-0.5 text-[10px] font-extrabold text-[#9C6615]">
+                              En curso ({prog?.bestScore ?? 0}%)
+                            </span>
+                          ) : isNext ? (
+                            <span className="rounded-full bg-[#C83E37] px-2 py-0.5 text-[10px] font-bold text-white">
+                              Siguiente
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-[#F3EEE5] px-2 py-0.5 text-[10px] font-bold text-[#737C88]">
+                              Pendiente
+                            </span>
                           )}
+                          {([1, 2, 3] as const).map((r) => (
+                            <span
+                              key={r}
+                              className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold ${
+                                rounds.includes(r)
+                                  ? 'bg-[#1F7A63] text-white'
+                                  : 'bg-[#F3EEE5] text-[#8A929E]'
+                              }`}
+                            >
+                              R{r}
+                            </span>
+                          ))}
                           {prog && (
                             <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FDF5E6] px-2 py-0.5 text-[10px] font-bold text-[#9C6615] border border-[#F2E0BC]">
-                              {[1, 2, 3].map((n) => {
-                                const m = prog.masteryLevel ?? (prog.bestScore >= 80 ? 1 : 0);
-                                return <Star key={n} size={10} className={n <= m ? 'fill-[#D4942A] text-[#D4942A]' : 'text-[#D6CCBA]'} />;
-                              })}
-                              <span className="ml-1">{prog.bestScore}%</span>
+                              <Star size={10} className={mastered ? 'fill-[#D4942A] text-[#D4942A]' : 'text-[#D6CCBA]'} />
+                              <span>{prog.bestScore}%</span>
                             </span>
                           )}
                         </div>
