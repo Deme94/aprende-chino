@@ -28,7 +28,7 @@ import { useProgress } from '../context/ProgressContext';
 import { isLessonMastered } from '../store/progressStore';
 import { buildDailyPlan } from '../utils/dailyPlan';
 import { playFanfare } from '../utils/sfx';
-import { getLatestResumeTarget } from '../utils/sessionDraft';
+import { clearResumeTarget, getLatestResumeTarget } from '../utils/sessionDraft';
 
 export function HomePage() {
   const {
@@ -46,16 +46,25 @@ export function HomePage() {
     closeExtraSession,
   } = useProgress();
   const [selectedCourseId, setSelectedCourseId] = useState<string>(COURSES[0].id);
+  const [draftVersion, setDraftVersion] = useState(0);
 
   const dailyPlan = useMemo(() => buildDailyPlan(state), [state]);
-  const rawResumeTarget = useMemo(() => getLatestResumeTarget(), [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rawResumeTarget = useMemo(() => getLatestResumeTarget(), [state, draftVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const resumeTarget = useMemo(() => {
     if (!rawResumeTarget) return null;
-    if (rawResumeTarget.kind !== 'daily') return rawResumeTarget;
-    return dailyPlan.tasks.some((t) => t.to === rawResumeTarget.route && !t.completed && !t.skipped)
-      ? rawResumeTarget
-      : null;
-  }, [rawResumeTarget, dailyPlan.tasks]);
+    if (rawResumeTarget.kind === 'daily') {
+      return dailyPlan.tasks.some((t) => t.to === rawResumeTarget.route && !t.completed && !t.skipped)
+        ? rawResumeTarget
+        : null;
+    }
+    if (rawResumeTarget.route.includes('daily=1')) {
+      if (dailyPlan.allDone) return null;
+      const isDone = (id: string) => dailyPlan.tasks.some((t) => t.id === id && t.completed);
+      if (rawResumeTarget.route.startsWith('/lesson/') && isDone('lesson')) return null;
+      if (rawResumeTarget.route.startsWith('/practice/') && isDone('practice')) return null;
+    }
+    return rawResumeTarget;
+  }, [rawResumeTarget, dailyPlan.tasks, dailyPlan.allDone]);
 
   const nextLesson = useMemo(() => {
     return ALL_LESSONS.find((l) => !isLessonMastered(state.completedLessons[l.id])) ?? ALL_LESSONS[0];
@@ -301,13 +310,25 @@ export function HomePage() {
                 <strong>{resumeTarget.labelEs}</strong> · {resumeTarget.detailEs}
               </p>
             </div>
-            <Link
-              to={resumeTarget.route}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#D4942A] px-4 text-xs font-extrabold text-white shadow-xs hover:bg-[#9C6615]"
-            >
-              <span>Reanudar aquí</span>
-              <ArrowRight size={14} />
-            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  clearResumeTarget(resumeTarget);
+                  setDraftVersion((v) => v + 1);
+                }}
+                className="inline-flex h-9 items-center rounded-full border border-[#F2E0BC] bg-white px-3 text-xs font-bold text-[#9C6615] hover:border-[#D4942A] cursor-pointer"
+              >
+                Descartar
+              </button>
+              <Link
+                to={resumeTarget.route}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#D4942A] px-4 text-xs font-extrabold text-white shadow-xs hover:bg-[#9C6615]"
+              >
+                <span>Reanudar aquí</span>
+                <ArrowRight size={14} />
+              </Link>
+            </div>
           </div>
         )}
 

@@ -41,7 +41,7 @@ import {
   upsertSrsCardsFromLesson,
 } from '../store/progressStore';
 import { isCardDue, type SrsQuality } from '../utils/srs';
-import { clearDailyResume } from '../utils/sessionDraft';
+import { clearDailyDrafts, clearDailyResume } from '../utils/sessionDraft';
 
 interface ProgressContextValue {
   state: ProgressState;
@@ -205,21 +205,22 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetToday = useCallback(() => {
-    clearDailyResume();
+    clearDailyDrafts();
     setState((prev) => resetTodayPlan(prev));
   }, []);
 
   const startExtraSession = useCallback((minutes: 15 | 30 | 45) => {
-    clearDailyResume();
+    clearDailyDrafts();
     setState((prev) => startExtraDailySession(prev, minutes));
   }, []);
 
   const closeExtraSession = useCallback(() => {
-    clearDailyResume();
+    clearDailyDrafts();
     setState((prev) => closeExtraDailySession(prev));
   }, []);
 
   const claimDailyBonus = useCallback(() => {
+    clearDailyDrafts();
     setState((prev) => claimDailyPlanBonus(prev));
   }, []);
 

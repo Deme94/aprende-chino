@@ -60,8 +60,6 @@ export function PracticePage() {
         lessonVocab={studiedVocab}
         roundLabel={`${safeLevel} Mix #${sessionNum}`}
         requireMasteryScore={80}
-        draftRoute={`/practice/${safeLevel}${isDailyMode ? '?daily=1' : ''}`}
-        draftLabelEs={`${safeLevel} Práctica mixta`}
         dailyNextAction={
           isDailyMode && dailyPlan
             ? dailyPlan.nextTask && dailyPlan.nextTask.id !== 'practice'

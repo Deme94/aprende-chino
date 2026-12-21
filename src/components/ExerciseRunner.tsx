@@ -22,6 +22,7 @@ import { playComboChime, playCorrectChime, playFanfare, playWrongThud } from '..
 import { useProgress } from '../context/ProgressContext';
 import {
   clearExerciseDraft,
+  clearExerciseDraftsByPrefix,
   getExerciseDraft,
   saveExerciseDraft,
 } from '../utils/sessionDraft';
@@ -446,6 +447,7 @@ export function ExerciseRunner({
       const correctCount = Object.values(firstAttemptResults).filter(Boolean).length;
       const score = originalTotal > 0 ? Math.round((correctCount / originalTotal) * 100) : 100;
       clearExerciseDraft(resetKey);
+      clearExerciseDraftsByPrefix(`${lessonId}::`);
       setRestoredNotice(false);
       setFinished(true);
       playFanfare(sfxEnabled);
@@ -455,6 +457,7 @@ export function ExerciseRunner({
 
   const handleRestart = () => {
     clearExerciseDraft(resetKey);
+    clearExerciseDraftsByPrefix(`${lessonId}::`);
     setRestoredNotice(false);
     setQueue(exercises);
     setCurrentIndex(0);
