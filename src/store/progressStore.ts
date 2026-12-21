@@ -524,6 +524,27 @@ export function resolveMistake(state: ProgressState, mistakeId: string): Progres
   return { ...state, mistakes: next };
 }
 
+export function resolveMistakesForExercise(
+  state: ProgressState,
+  exerciseId: string
+): ProgressState {
+  let changed = false;
+  const next: ProgressState['mistakes'] = {};
+  for (const [id, entry] of Object.entries(state.mistakes)) {
+    if (entry.exerciseId === exerciseId) {
+      changed = true;
+    } else {
+      next[id] = entry;
+    }
+  }
+  return changed ? { ...state, mistakes: next } : state;
+}
+
+export function clearAllMistakes(state: ProgressState): ProgressState {
+  if (Object.keys(state.mistakes).length === 0) return state;
+  return { ...state, mistakes: {} };
+}
+
 export function recordExamResult(
   state: ProgressState,
   level: HskLevel,

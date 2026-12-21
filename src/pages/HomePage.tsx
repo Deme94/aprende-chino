@@ -154,12 +154,16 @@ export function HomePage() {
 
             {mistakesCount > 0 && (
               <Link
-                to="/progress"
+                to="/progress?section=mistakes"
                 className="mt-1 flex items-center justify-between rounded-xl border border-[#F2E0BC] bg-[#FDF5E6] px-3.5 py-2 text-xs font-semibold text-[#7D5310]"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <AlertTriangle size={14} />
-                  <span>Tienes {mistakesCount} errores para repasar</span>
+                  <span>
+                    {mistakesCount === 1
+                      ? 'Tienes 1 error para repasar'
+                      : `Tienes ${mistakesCount} errores para repasar`}
+                  </span>
                 </span>
                 <ArrowRight size={14} />
               </Link>

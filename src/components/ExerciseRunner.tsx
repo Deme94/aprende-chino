@@ -69,7 +69,7 @@ export function ExerciseRunner({
   nextRoundLabel,
   onNextLesson,
 }: ExerciseRunnerProps) {
-  const { addMistake, state, patchSettings } = useProgress();
+  const { addMistake, resolveExerciseMistake, state, patchSettings } = useProgress();
   const sfxEnabled = state.settings.soundEffects !== false;
   const scriptMode: ScriptDisplayMode =
     state.settings.scriptMode ?? (state.settings.showPinyin ? 'both' : 'hanzi');
@@ -326,6 +326,7 @@ export function ExerciseRunner({
       setCombo(nc);
       setMaxCombo((m) => Math.max(m, nc));
       if (isRetryItem) setClearedRetries((c) => c + 1);
+      else resolveExerciseMistake(exercise.id);
       if (nc >= 3) playComboChime(nc, sfxEnabled);
       else playCorrectChime(sfxEnabled);
     } else {
@@ -337,22 +338,36 @@ export function ExerciseRunner({
         setRetryCounts((prev) => ({ ...prev, [exercise.id]: count + 1 }));
         setQueue((prev) => [...prev, exercise]);
       }
+      let prompt = 'Ejercicio';
+      let audioText: string | undefined;
+      if (exercise.type === 'multiple-choice') {
+        prompt = exercise.promptEs;
+        audioText = exercise.audioText;
+      } else if (exercise.type === 'listening-choice') {
+        prompt = `Audio: "${exercise.audioText}" — ${exercise.promptEs}`;
+        audioText = exercise.audioText;
+      } else if (exercise.type === 'fill-blank') {
+        prompt = `${exercise.sentenceWithBlank} (${exercise.translationEs})`;
+        audioText = exercise.acceptedHanzi[0];
+      } else if (exercise.type === 'dictation') {
+        prompt = `Dictado: "${exercise.translationEs}"`;
+        audioText = exercise.audioText;
+      } else if (exercise.type === 'word-order') {
+        prompt = `Ordenar: "${exercise.translationEs}"`;
+        audioText = exercise.words.join('');
+      } else if (exercise.type === 'dialogue-complete') {
+        prompt = `${exercise.lineAHanzi} (${exercise.lineAEs}) — ${exercise.promptEs}`;
+        audioText = exercise.lineAHanzi;
+      } else if (exercise.type === 'speaking') {
+        prompt = `Pronunciar: "${exercise.targetEs}" (${exercise.targetHanzi})`;
+        audioText = exercise.targetHanzi;
+      }
       addMistake({
         lessonId,
         exerciseId: exercise.id,
         level,
-        prompt:
-          exercise.type === 'multiple-choice' || exercise.type === 'listening-choice'
-            ? exercise.promptEs
-            : exercise.type === 'fill-blank'
-              ? exercise.sentenceWithBlank
-              : exercise.type === 'dictation'
-                ? exercise.translationEs
-                : exercise.type === 'word-order'
-                  ? exercise.translationEs
-                  : exercise.type === 'dialogue-complete'
-                    ? exercise.lineAEs
-                    : 'Ejercicio',
+        prompt,
+        audioText,
         userAnswer: userAnswer ?? '(sin respuesta)',
         expectedAnswer: expected ?? '',
         explanationEs,

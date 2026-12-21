@@ -13,6 +13,7 @@ import {
   addXp,
   applySrsReview,
   claimDailyPlanBonus,
+  clearAllMistakes,
   createInitialProgress,
   exportProgressJson,
   getDisplayStreak,
@@ -28,6 +29,7 @@ import {
   resetDailyTask,
   resetTodayPlan,
   resolveMistake,
+  resolveMistakesForExercise,
   saveProgress,
   saveTutorSession,
   setDailyFocusLesson,
@@ -58,6 +60,8 @@ interface ProgressContextValue {
   toggleStar: (vocab: VocabItem, lessonId: string, level: HskLevel) => void;
   addMistake: (entry: Omit<MistakeEntry, 'id' | 'count' | 'lastSeenAt'>) => void;
   clearMistake: (mistakeId: string) => void;
+  resolveExerciseMistake: (exerciseId: string) => void;
+  clearMistakesAll: () => void;
   submitExamResult: (
     level: HskLevel,
     result: { score: number; passed: boolean; sectionScores: ExamSectionScores }
@@ -141,6 +145,14 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
 
   const clearMistake = useCallback((mistakeId: string) => {
     setState((prev) => resolveMistake(prev, mistakeId));
+  }, []);
+
+  const resolveExerciseMistake = useCallback((exerciseId: string) => {
+    setState((prev) => resolveMistakesForExercise(prev, exerciseId));
+  }, []);
+
+  const clearMistakesAll = useCallback(() => {
+    setState((prev) => clearAllMistakes(prev));
   }, []);
 
   const submitExamResult = useCallback(
@@ -249,6 +261,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       toggleStar,
       addMistake,
       clearMistake,
+      resolveExerciseMistake,
+      clearMistakesAll,
       submitExamResult,
       submitSkillExam,
       logSkillActivity,
@@ -276,6 +290,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       toggleStar,
       addMistake,
       clearMistake,
+      resolveExerciseMistake,
+      clearMistakesAll,
       submitExamResult,
       submitSkillExam,
       logSkillActivity,

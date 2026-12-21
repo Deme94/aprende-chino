@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   addXp,
+  clearAllMistakes,
   createInitialProgress,
   exportProgressJson,
   importProgressJson,
   isLessonMastered,
   recordGameScore,
   recordLessonRoundCompletion,
+  recordMistake,
   resetDailyTask,
   resetTodayPlan,
+  resolveMistakesForExercise,
   setDailyFocusLesson,
   STORAGE_KEY,
   upsertSrsCardsFromLesson,
@@ -112,6 +115,84 @@ describe('NihaoES progressStore', () => {
     const fresh = upsertSrsCardsFromLesson(createInitialProgress(), l1.vocab, l1.id, l1.level, 1000);
     const validatedFresh = validateProgress(JSON.parse(JSON.stringify(fresh)));
     expect(Object.keys(validatedFresh!.srsCards)).toHaveLength(l1.vocab.length);
+  });
+
+  it('stores audioText on mistakes, resolves by exerciseId, and clears all without touching progress', () => {
+    let s = recordLessonRoundCompletion(createInitialProgress(), 'hsk0-u1-l1', 1, 90, 40, 1000, '2026-12-20');
+    const savedCompleted = s.completedLessons;
+    const savedXp = s.xp;
+    const savedStreak = s.streak;
+    const savedSrs = s.srsCards;
+
+    s = recordMistake(
+      s,
+      {
+        lessonId: 'hsk0-u1-l1-r1',
+        exerciseId: 'e0-1-2',
+        level: 'HSK0',
+        prompt: 'Audio: "没关系" — Escucha y elige el significado correcto:',
+        audioText: '没关系',
+        userAnswer: 'Gracias',
+        expectedAnswer: 'No pasa nada',
+        explanationEs: '没关系 = no pasa nada.',
+      },
+      2000
+    );
+    s = recordMistake(
+      s,
+      {
+        lessonId: 'practice-HSK0-1',
+        exerciseId: 'e0-1-2',
+        level: 'HSK0',
+        prompt: 'Audio: "没关系" — Escucha y elige el significado correcto:',
+        audioText: '没关系',
+        userAnswer: 'Lo siento',
+        expectedAnswer: 'No pasa nada',
+        explanationEs: '没关系 = no pasa nada.',
+      },
+      3000
+    );
+    s = recordMistake(
+      s,
+      {
+        lessonId: 'hsk0-u1-l1-r1',
+        exerciseId: 'e0-1-2',
+        level: 'HSK0',
+        prompt: 'Audio: "没关系" — Escucha y elige el significado correcto:',
+        audioText: '没关系',
+        userAnswer: 'Hola usted',
+        expectedAnswer: 'No pasa nada',
+        explanationEs: '没关系 = no pasa nada.',
+      },
+      4000
+    );
+    s = recordMistake(
+      s,
+      {
+        lessonId: 'hsk0-u1-l2-r1',
+        exerciseId: 'e0-2-1',
+        level: 'HSK0',
+        prompt: '¿Cómo se pregunta "¿De qué país eres?"?',
+        userAnswer: '你叫什么名字？',
+        expectedAnswer: '你是哪国人？',
+        explanationEs: '哪国人 = de qué país.',
+      },
+      5000
+    );
+
+    expect(s.mistakes['hsk0-u1-l1-r1::e0-1-2']?.audioText).toBe('没关系');
+    expect(s.mistakes['hsk0-u1-l1-r1::e0-1-2']?.count).toBe(2);
+    expect(Object.keys(s.mistakes)).toHaveLength(3);
+
+    s = resolveMistakesForExercise(s, 'e0-1-2');
+    expect(Object.keys(s.mistakes)).toEqual(['hsk0-u1-l2-r1::e0-2-1']);
+
+    s = clearAllMistakes(s);
+    expect(Object.keys(s.mistakes)).toHaveLength(0);
+    expect(s.completedLessons).toBe(savedCompleted);
+    expect(s.xp).toBe(savedXp);
+    expect(s.streak).toBe(savedStreak);
+    expect(s.srsCards).toBe(savedSrs);
   });
 
   it('exports and imports JSON safely', () => {

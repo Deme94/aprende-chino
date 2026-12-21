@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowRight,
   Award,
   BookOpen,
@@ -9,34 +10,80 @@ import {
   Download,
   Flame,
   Layers,
+  RotateCcw,
+  Sparkles,
   Trash2,
   Upload,
   Volume2,
 } from 'lucide-react';
-import { ALL_LESSONS, COURSES } from '../data/curriculum';
+import { ALL_LESSONS, COURSES, getLessonById } from '../data/curriculum';
 import { AUDIO_CLIP_COUNT } from '../data/audioManifest';
 import { useProgress } from '../context/ProgressContext';
 import { isLessonMastered } from '../store/progressStore';
 import { buildDailyPlan } from '../utils/dailyPlan';
-import type { HskLevel } from '../types/curriculum';
+import { SpeakButton } from '../components/SpeakButton';
+import type { HskLevel, MistakeEntry } from '../types/curriculum';
+
+const HANZI_SEGMENT_RE = /[\u4e00-\u9fff]+(?:[，。？！、\s]*[\u4e00-\u9fff]+)*/;
+
+function resolveMistakeLesson(lessonId: string) {
+  const baseId = lessonId.replace(/-r[1-3]$/, '');
+  return getLessonById(baseId);
+}
+
+function extractMistakeAudio(m: MistakeEntry): string | null {
+  if (m.audioText && m.audioText.trim()) return m.audioText.trim();
+  for (const field of [m.expectedAnswer, m.prompt, m.explanationEs]) {
+    const match = field?.match(HANZI_SEGMENT_RE);
+    if (match?.[0]) return match[0].trim();
+  }
+  return null;
+}
 
 export function ProgressPage() {
   const {
     state,
     displayStreak,
     dueCardsCount,
+    awardXp,
     clearMistake,
+    clearMistakesAll,
     patchSettings,
     getExportJson,
     importJson,
     resetAll,
   } = useProgress();
+  const [searchParams] = useSearchParams();
+  const focusMistakes = searchParams.get('section') === 'mistakes';
   const [msg, setMsg] = useState<string | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<HskLevel>(() => buildDailyPlan(state).currentLevel);
+  const [reviewingMistakes, setReviewingMistakes] = useState(false);
+  const [reviewReveal, setReviewReveal] = useState(false);
+  const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const mistakesRef = useRef<HTMLElement | null>(null);
 
   const dailyPlan = useMemo(() => buildDailyPlan(state), [state]);
-  const mistakes = Object.values(state.mistakes);
+  const mistakes = useMemo(
+    () => Object.values(state.mistakes).sort((a, b) => b.lastSeenAt - a.lastSeenAt),
+    [state.mistakes]
+  );
+  const showMistakesOnTop = mistakes.length > 0 || focusMistakes;
+
+  useEffect(() => {
+    if (focusMistakes && mistakesRef.current) {
+      mistakesRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [focusMistakes]);
+
+  const activeReviewMistake = useMemo(() => {
+    if (mistakes.length === 0) return null;
+    const unskipped = mistakes.find((m) => !skippedIds.includes(m.id));
+    return unskipped ?? mistakes[0];
+  }, [mistakes, skippedIds]);
+  const activeReviewIndex = activeReviewMistake
+    ? mistakes.findIndex((m) => m.id === activeReviewMistake.id)
+    : -1;
 
   const masteredCount = ALL_LESSONS.filter((l) => isLessonMastered(state.completedLessons[l.id])).length;
   const totalLessons = ALL_LESSONS.length;
@@ -66,6 +113,240 @@ export function ProgressPage() {
     e.target.value = '';
   };
 
+  const renderMistakesSection = (prominent: boolean) => (
+    <section
+      ref={mistakesRef}
+      className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${
+        prominent
+          ? 'border-[#F2E0BC] bg-gradient-to-br from-[#FFFBF2] to-white shadow-xs'
+          : 'border-[#E8E1D5] bg-white'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <h2 className="flex items-center gap-2 text-base sm:text-lg font-extrabold text-[#1E242B]">
+            <AlertTriangle
+              size={18}
+              className={mistakes.length > 0 ? 'text-[#D4942A]' : 'text-[#1F7A63]'}
+            />
+            <span>Cuaderno de errores ({mistakes.length})</span>
+          </h2>
+          {mistakes.length > 0 && (
+            <p className="text-xs text-[#7D5310]">
+              Si aciertas un ejercicio a la primera en el futuro, se borra solo de esta lista.
+            </p>
+          )}
+        </div>
+
+        {mistakes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setReviewingMistakes((r) => !r);
+                setReviewReveal(false);
+                setSkippedIds([]);
+              }}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold transition cursor-pointer ${
+                reviewingMistakes
+                  ? 'border border-[#E8E1D5] bg-white text-[#1E242B]'
+                  : 'bg-[#D4942A] text-white hover:bg-[#9C6615]'
+              }`}
+            >
+              {reviewingMistakes ? (
+                <span>Ver lista</span>
+              ) : (
+                <>
+                  <Sparkles size={13} />
+                  <span>Repasar ahora</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearMistakesAll();
+                setReviewingMistakes(false);
+                setReviewReveal(false);
+                setSkippedIds([]);
+              }}
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-[#E8E1D5] bg-white px-3 text-xs font-semibold text-[#737C88] hover:border-[#C83E37]/40 hover:text-[#9F2E28] cursor-pointer"
+            >
+              <Trash2 size={12} />
+              <span>Limpiar todos</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {mistakes.length === 0 ? (
+        <div className="flex items-center gap-2 rounded-2xl border border-[#C6E4D4] bg-[#F5FBF8] px-4 py-3 text-xs sm:text-sm font-bold text-[#1F7A63]">
+          <CheckCircle2 size={16} className="shrink-0" />
+          <span>
+            {reviewingMistakes ? '¡Todos los errores repasados!' : '¡Sin errores pendientes!'}
+          </span>
+        </div>
+      ) : reviewingMistakes && activeReviewMistake ? (
+        (() => {
+          const m = activeReviewMistake;
+          const lesson = resolveMistakeLesson(m.lessonId);
+          const audioText = extractMistakeAudio(m);
+          return (
+            <div className="rounded-2xl border border-[#F2E0BC] bg-white p-5 space-y-4 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[#FAF8F4] border border-[#E8E1D5] px-2.5 py-0.5 text-[11px] font-extrabold text-[#5B6470]">
+                    Error {activeReviewIndex + 1} de {mistakes.length}
+                  </span>
+                  <span className="rounded-full bg-[#FCECE9] px-2.5 py-0.5 text-[11px] font-extrabold text-[#9F2E28]">
+                    {lesson ? `${m.level} · ${lesson.titleEs}` : `${m.level} · Práctica mixta`}
+                  </span>
+                  {m.count > 1 && (
+                    <span className="rounded-full bg-[#FDF5E6] border border-[#F2E0BC] px-2 py-0.5 text-[10px] font-bold text-[#9C6615]">
+                      Fallado {m.count}x
+                    </span>
+                  )}
+                </div>
+                {audioText && <SpeakButton text={audioText} size="sm" showSlow label="Escuchar" />}
+              </div>
+
+              <p className="text-base sm:text-lg font-extrabold text-[#1E242B] leading-snug">
+                {m.prompt}
+              </p>
+
+              {!reviewReveal ? (
+                <button
+                  type="button"
+                  onClick={() => setReviewReveal(true)}
+                  className="inline-flex h-11 w-full sm:w-auto items-center justify-center rounded-full bg-[#1E242B] px-6 text-sm font-extrabold text-white hover:bg-[#333D47] cursor-pointer"
+                >
+                  Ver respuesta correcta
+                </button>
+              ) : (
+                <div className="space-y-4 animate-fade-in">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-xl border border-[#F2C6BF] bg-[#FCECE9] px-3.5 py-2.5 text-xs text-[#9F2E28]">
+                      <span className="block text-[10px] font-bold uppercase opacity-80">
+                        Tu fallo anterior
+                      </span>
+                      <strong className="text-sm">{m.userAnswer}</strong>
+                    </div>
+                    <div className="rounded-xl border border-[#C6E4D4] bg-[#E6F4F0] px-3.5 py-2.5 text-xs text-[#1F7A63]">
+                      <span className="block text-[10px] font-bold uppercase opacity-80">
+                        Correcta
+                      </span>
+                      <strong className="text-sm">{m.expectedAnswer}</strong>
+                    </div>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#5B6470]">{m.explanationEs}</p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearMistake(m.id);
+                        awardXp(5);
+                        setReviewReveal(false);
+                        setSkippedIds((prev) => prev.filter((id) => id !== m.id));
+                      }}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#1F7A63] px-5 text-xs font-extrabold text-white hover:bg-[#175B4A] cursor-pointer"
+                    >
+                      <CheckCircle2 size={14} />
+                      <span>✓ ¡Ya lo domino! (+5 XP)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSkippedIds((prev) =>
+                          prev.includes(m.id) ? [...prev.filter((id) => id !== m.id), m.id] : [...prev, m.id]
+                        );
+                        setReviewReveal(false);
+                      }}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#E8E1D5] bg-[#FAF8F4] px-4 text-xs font-bold text-[#5B6470] hover:border-[#D4942A] cursor-pointer"
+                    >
+                      <RotateCcw size={13} />
+                      <span>↻ Repasar luego</span>
+                    </button>
+                    {lesson && (
+                      <Link
+                        to={`/lesson/${lesson.id}?tab=vocab`}
+                        className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-xs font-bold text-[#C83E37] hover:underline"
+                      >
+                        <span>Ir a la lección</span>
+                        <ArrowRight size={13} />
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()
+      ) : (
+        <div className="space-y-3">
+          {mistakes.map((m) => {
+            const lesson = resolveMistakeLesson(m.lessonId);
+            const audioText = extractMistakeAudio(m);
+            return (
+              <div
+                key={m.id}
+                className="rounded-2xl border border-[#E8E1D5] bg-white p-4 space-y-2.5 shadow-2xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-[#FCECE9] px-2.5 py-0.5 text-[11px] font-extrabold text-[#9F2E28]">
+                      {lesson ? `${m.level} · ${lesson.titleEs}` : `${m.level} · Práctica mixta`}
+                    </span>
+                    {m.count > 1 && (
+                      <span className="rounded-full bg-[#FDF5E6] border border-[#F2E0BC] px-2 py-0.5 text-[10px] font-bold text-[#9C6615]">
+                        Fallado {m.count}x
+                      </span>
+                    )}
+                  </div>
+                  {audioText && <SpeakButton text={audioText} size="sm" />}
+                </div>
+
+                <p className="text-sm font-extrabold text-[#1E242B] leading-snug">{m.prompt}</p>
+
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="inline-flex items-center rounded-lg border border-[#F2C6BF] bg-[#FCECE9] px-2.5 py-1 font-semibold text-[#9F2E28]">
+                    ✗ Pusiste: {m.userAnswer}
+                  </span>
+                  <span className="inline-flex items-center rounded-lg border border-[#C6E4D4] bg-[#E6F4F0] px-2.5 py-1 font-bold text-[#1F7A63]">
+                    ✓ Correcta: {m.expectedAnswer}
+                  </span>
+                </div>
+
+                <p className="text-xs text-[#5B6470]">{m.explanationEs}</p>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F3EEE5] pt-2.5">
+                  {lesson ? (
+                    <Link
+                      to={`/lesson/${lesson.id}?tab=vocab`}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#C83E37] hover:underline"
+                    >
+                      <span>Ir a la lección</span>
+                      <ArrowRight size={13} />
+                    </Link>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => clearMistake(m.id)}
+                    className="inline-flex h-8 items-center gap-1 rounded-full border border-[#B8DCCB] bg-[#E6F4F0] px-3.5 text-xs font-extrabold text-[#1F7A63] hover:bg-[#1F7A63] hover:text-white transition cursor-pointer"
+                  >
+                    <CheckCircle2 size={13} />
+                    <span>✓ Ya lo sé</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div>
@@ -74,6 +355,8 @@ export function ProgressPage() {
           Solo cuentan como <strong>Dominadas</strong> las lecciones con al menos 1 ronda aprobada (≥80%).
         </p>
       </div>
+
+      {showMistakesOnTop && renderMistakesSection(true)}
 
       {/* 4 Summary KPIs */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -285,25 +568,7 @@ export function ProgressPage() {
         <p className="text-xs text-[#5B6470]">La voz nunca cae en español/inglés si no existe una voz china instalada.</p>
       </section>
 
-      <section className="rounded-2xl border border-[#E8E1D5] bg-white p-5 space-y-3">
-        <h2 className="text-base font-extrabold">Cuaderno de errores ({mistakes.length})</h2>
-        {mistakes.length === 0 ? (
-          <p className="text-xs text-[#1F7A63] flex items-center gap-1.5"><CheckCircle2 size={14} /> ¡Sin errores pendientes!</p>
-        ) : (
-          <div className="space-y-2">
-            {mistakes.slice(0, 15).map((m) => (
-              <div key={m.id} className="rounded-xl border border-[#E8E1D5] bg-[#FAF8F4] p-3 flex items-start justify-between gap-3">
-                <div className="text-xs space-y-0.5">
-                  <p className="font-bold text-[#1E242B]">{m.prompt}</p>
-                  <p className="text-[#9F2E28]">Tu respuesta: {m.userAnswer} → <strong className="text-[#1F7A63]">{m.expectedAnswer}</strong></p>
-                  <p className="text-[#5B6470]">{m.explanationEs}</p>
-                </div>
-                <button type="button" onClick={() => clearMistake(m.id)} className="text-[11px] font-bold text-[#1F7A63] cursor-pointer shrink-0">Entendido</button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {!showMistakesOnTop && renderMistakesSection(false)}
 
       <section className="rounded-2xl border border-[#E8E1D5] bg-white p-5 space-y-3">
         <h2 className="text-base font-extrabold">Copia de seguridad local (JSON)</h2>

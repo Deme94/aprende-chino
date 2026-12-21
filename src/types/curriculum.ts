@@ -234,6 +234,7 @@ export interface MistakeEntry {
   userAnswer: string;
   expectedAnswer: string;
   explanationEs: string;
+  audioText?: string;
   count: number;
   lastSeenAt: number;
 }
